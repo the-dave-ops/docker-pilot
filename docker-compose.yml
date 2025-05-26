@@ -1,0 +1,67 @@
+version: '3.8'
+
+services:
+  # Frontend service
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "8081:80"
+    depends_on:
+      - backend
+    networks:
+      - app-network
+    restart: unless-stopped
+
+  # Backend service
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    ports:
+      - "5001:5001"
+    depends_on:
+      - postgres
+    environment:
+      - PORT=5001
+      - NODE_ENV=production
+      - JWT_SECRET=change_this_to_a_secure_secret
+      - DB_HOST=postgres
+      - DB_PORT=5432
+      - DB_NAME=docker_manager
+      - DB_USER=postgres
+      - DB_PASSWORD=postgres
+      - ADMIN_EMAIL=admin@example.com
+      - ADMIN_PASSWORD=adminpassword
+      - ADMIN_FULLNAME=Admin User
+    networks:
+      - app-network
+    restart: unless-stopped
+
+  # PostgreSQL database
+  postgres:
+    image: postgres:14-alpine
+    ports:
+      - "5433:5432"
+    environment:
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=postgres
+      - POSTGRES_DB=docker_manager
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    networks:
+      - app-network
+    restart: unless-stopped
+    # Install basic shell utilities for better shell access
+    command: >
+      bash -c "apk add --no-cache bash coreutils findutils grep && docker-entrypoint.sh postgres"
+
+# Define volumes
+volumes:
+  postgres-data:
+
+# Define networks
+networks:
+  app-network:
+    driver: bridge

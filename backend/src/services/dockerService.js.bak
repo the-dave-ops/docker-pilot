@@ -1,0 +1,1274 @@
+import { executeSSHCommand } from './sshService.js';
+import { Container } from '../models/index.js';
+
+// Helper function to parse container status
+const parseContainerStatus = (status) => {
+  status = status ? status.toLowerCase() : '';
+  
+  if (status.includes('running')) return 'running';
+  if (status.includes('restarting')) return 'restarting';
+  if (status.includes('paused')) return 'paused';
+  if (status.includes('exited') || status.includes('stopped')) return 'stopped';
+  if (status.includes('dead')) return 'dead';
+  if (status.includes('created')) return 'stopped';
+  
+  return 'error';
+};
+
+// Check if Docker and Docker Compose are installed on the VM and install if needed
+export const ensureDockerInstalled = async (vm) => {
+  try {
+    console.log(`Checking if Docker is installed on VM ${vm.name} (${vm.host})...`);
+    
+    // Check if Docker is installed
+    const checkDockerCmd = 'command -v docker || echo "not_installed"';
+    const dockerCheck = await executeSSHCommand(vm, checkDockerCmd);
+    
+    if (dockerCheck.stdout.includes('not_installed') || dockerCheck.code !== 0) {
+      console.log(`Docker not found on VM ${vm.name}, installing...`);
+      
+      // Check the operating system
+      const checkOSCmd = 'cat /etc/os-release || cat /etc/issue';
+      const osCheck = await executeSSHCommand(vm, checkOSCmd);
+      const osOutput = osCheck.stdout.toLowerCase();
+      
+      let installCmd = '';
+      
+      if (osOutput.includes('ubuntu') || osOutput.includes('debian')) {
+        // Ubuntu/Debian installation
+        installCmd = `
+          sudo apt-get update && \\
+          sudo apt-get install -y apt-transport-https ca-certificates curl software-properties-common && \\
+          curl -fsSL https://download.docker.com/linux/ubuntu/gpg | sudo apt-key add - && \\
+          sudo add-apt-repository "deb [arch=amd64] https://download.docker.com/linux/ubuntu $(lsb_release -cs) stable" && \\
+          sudo apt-get update && \\
+          sudo apt-get install -y docker-ce docker-ce-cli containerd.io
+        `;
+      } else if (osOutput.includes('centos') || osOutput.includes('rhel') || osOutput.includes('fedora')) {
+        // CentOS/RHEL/Fedora installation
+        installCmd = `
+          sudo yum install -y yum-utils && \\
+          sudo yum-config-manager --add-repo https://download.docker.com/linux/centos/docker-ce.repo && \\
+          sudo yum install -y docker-ce docker-ce-cli containerd.io && \\
+          sudo systemctl start docker && \\
+          sudo systemctl enable docker
+        `;
+      } else {
+        // Generic installation using convenience script
+        installCmd = 'curl -fsSL https://get.docker.com -o get-docker.sh && sudo sh get-docker.sh';
+      }
+      
+      console.log(`Installing Docker on VM ${vm.name}...`);
+      const installResult = await executeSSHCommand(vm, installCmd);
+      
+      if (installResult.code !== 0) {
+        console.error(`Failed to install Docker on VM ${vm.name}:`, installResult.stderr);
+        return {
+          success: false,
+          message: `Failed to install Docker: ${installResult.stderr}`
+        };
+      }
+      
+      // Add current user to docker group to avoid using sudo
+      const addUserCmd = `sudo usermod -aG docker ${vm.username} || true`;
+      await executeSSHCommand(vm, addUserCmd);
+    }
+    
+    // Check if Docker Compose is installed
+    // First check for Docker Compose V2 (part of Docker CLI)
+    const checkComposeV2Cmd = 'docker compose version || echo "not_installed"';
+    const composeV2Check = await executeSSHCommand(vm, checkComposeV2Cmd);
+    
+    // Also check for legacy docker-compose
+    const checkComposeV1Cmd = 'command -v docker-compose || echo "not_installed"';
+    const composeV1Check = await executeSSHCommand(vm, checkComposeV1Cmd);
+    
+    // If neither is installed, install Docker Compose
+    if ((composeV2Check.stdout.includes('not_installed') || composeV2Check.code !== 0) && 
+        (composeV1Check.stdout.includes('not_installed') || composeV1Check.code !== 0)) {
+      console.log(`Docker Compose not found on VM ${vm.name}, installing...`);
+      
+      // Try to install Docker Compose V2 plugin first
+      const installComposeV2Cmd = 'mkdir -p ~/.docker/cli-plugins && curl -SL https://github.com/docker/compose/releases/download/v2.20.3/docker-compose-linux-x86_64 -o ~/.docker/cli-plugins/docker-compose && chmod +x ~/.docker/cli-plugins/docker-compose';
+      const installComposeV2Result = await executeSSHCommand(vm, installComposeV2Cmd);
+      
+      if (installComposeV2Result.code !== 0) {
+        // For older Docker versions, install standalone docker-compose
+        console.log(`Installing standalone Docker Compose on VM ${vm.name}...`);
+        const installComposeCmd = `
+          sudo curl -L "https://github.com/docker/compose/releases/download/v2.20.3/docker-compose-$(uname -s)-$(uname -m)" -o /usr/local/bin/docker-compose && \\
+          sudo chmod +x /usr/local/bin/docker-compose
+        `;
+        
+        const installComposeResult = await executeSSHCommand(vm, installComposeCmd);
+        
+        if (installComposeResult.code !== 0) {
+          console.error(`Failed to install Docker Compose on VM ${vm.name}:`, installComposeResult.stderr);
+          return {
+            success: false,
+            message: `Failed to install Docker Compose: ${installComposeResult.stderr}`
+          };
+        }
+      }
+    } else {
+      console.log(`Docker Compose is already installed on VM ${vm.name}`);
+      if (!composeV2Check.stdout.includes('not_installed') && composeV2Check.code === 0) {
+        console.log(`Found Docker Compose V2: ${composeV2Check.stdout.trim()}`);
+      } else {
+        console.log(`Found Docker Compose V1: ${composeV1Check.stdout.trim()}`);
+      }
+    }
+    
+    return {
+      success: true,
+      message: 'Docker and Docker Compose are installed and ready to use'
+    };
+  } catch (error) {
+    console.error(`Error ensuring Docker is installed on VM ${vm.name}:`, error);
+    return {
+      success: false,
+      message: `Error ensuring Docker is installed: ${error.message}`
+    };
+  }
+};
+
+// Deploy a project
+export const deployProject = async (project, vm = null, additionalFiles = []) => {
+  try {
+    // If vm is not provided, get it from the project
+    if (!vm) {
+      vm = project.virtualMachine;
+    }
+    
+    // Ensure Docker and Docker Compose are installed
+    const dockerInstallResult = await ensureDockerInstalled(vm);
+    if (!dockerInstallResult.success) {
+      return dockerInstallResult;
+    }
+    
+    // Check and fix Docker permissions if needed
+    console.log(`Checking Docker permissions before deployment...`);
+    const permissionsResult = await checkDockerPermissions(vm);
+    if (permissionsResult.fixed) {
+      console.log(`Docker permissions were fixed, this should help with deployment`);
+    }
+    
+    // Check if the project directory exists
+    const checkDirCmd = `if [ -d "${project.path}" ]; then echo "exists"; else echo "not_exists"; fi`;
+    const dirCheck = await executeSSHCommand(vm, checkDirCmd);
+    
+    if (dirCheck.stdout.trim() === 'not_exists') {
+      // Create the directory
+      await executeSSHCommand(vm, `mkdir -p ${project.path}`);
+    }
+    
+    // If project has a compose file, write it to the VM
+    if (project.composeFile) {
+      const writeComposeCmd = `cat > ${project.path}/docker-compose.yml << 'EOL'
+${project.composeFile}
+EOL`;
+      await executeSSHCommand(vm, writeComposeCmd);
+    }
+    
+    // Process additional files if provided
+    if (additionalFiles && additionalFiles.length > 0) {
+      console.log(`Processing ${additionalFiles.length} additional files for project ${project.name}`);
+      
+      for (const file of additionalFiles) {
+        try {
+          // Decode base64 content
+          const fileContent = Buffer.from(file.content, 'base64');
+          
+          // Create a safe filename (remove any path traversal attempts)
+          const safeFilename = file.name.replace(/\/\.\.|\.\.\/|\//g, '_');
+          const filePath = `${project.path}/${safeFilename}`;
+          
+          // Write the file to the project directory
+          const writeFileCmd = `cat > ${filePath} << 'EOL'
+${fileContent.toString()}
+EOL`;
+          const writeResult = await executeSSHCommand(vm, writeFileCmd);
+          
+          if (writeResult.code !== 0) {
+            console.error(`Failed to write file ${safeFilename}: ${writeResult.stderr}`);
+          } else {
+            console.log(`Successfully wrote file ${safeFilename} to project directory`);
+          }
+        } catch (fileError) {
+          console.error(`Error processing file ${file.name}:`, fileError);
+        }
+      }
+    }
+    
+    // Deploy the project with docker compose (V2 syntax) first
+    console.log(`Deploying project to ${vm.name} using docker compose V2 syntax...`);
+    
+    // IMPORTANT: We need to execute Docker commands on the VM, not in the container
+    // The executeSSHCommand function already handles this by SSHing into the VM
+    const deployV2Cmd = `cd ${project.path} && docker compose up -d 2>&1`;
+    const deployV2Result = await executeSSHCommand(vm, deployV2Cmd);
+    
+    // If V2 syntax fails, try the legacy docker-compose command
+    if (deployV2Result.code !== 0) {
+      console.log(`Docker compose V2 command failed with code ${deployV2Result.code}`);
+      console.log(`Full output: ${deployV2Result.stdout}`);
+      if (deployV2Result.stderr) {
+        console.log(`Error output: ${deployV2Result.stderr}`);
+      }
+      
+      // Check for permission issues
+      if (deployV2Result.stdout.includes('permission denied') || deployV2Result.stderr.includes('permission denied')) {
+        console.log('Permission issue detected, attempting to fix...');
+        // Try to fix permissions
+        const fixPermissionsCmd = `sudo chmod 666 /var/run/docker.sock || true`;
+        await executeSSHCommand(vm, fixPermissionsCmd);
+        
+        // Try again with sudo
+        console.log('Retrying with sudo...');
+        const sudoDeployCmd = `cd ${project.path} && sudo docker compose up -d 2>&1`;
+        const sudoResult = await executeSSHCommand(vm, sudoDeployCmd);
+        
+        if (sudoResult.code === 0) {
+          console.log('Deployment with sudo succeeded!');
+          // Sync containers after deployment
+          await syncContainers(project);
+          return {
+            success: true,
+            message: 'Project deployed successfully (with sudo)'
+          };
+        } else {
+          console.log(`Sudo deployment also failed: ${sudoResult.stdout}`);
+          if (sudoResult.stderr) {
+            console.log(`Sudo error: ${sudoResult.stderr}`);
+          }
+        }
+      }
+      
+      if (deployV2Result.code === 127) {
+        // V2 syntax not found, try legacy syntax
+        console.log('docker compose V2 syntax not found, trying with legacy docker-compose command...');
+        const deployLegacyCmd = `cd ${project.path} && docker-compose up -d 2>&1`;
+        const deployLegacyResult = await executeSSHCommand(vm, deployLegacyCmd);
+        
+        if (deployLegacyResult.code !== 0) {
+          console.log(`Legacy docker-compose command also failed with code ${deployLegacyResult.code}`);
+          console.log(`Full output: ${deployLegacyResult.stdout}`);
+          if (deployLegacyResult.stderr) {
+            console.log(`Error output: ${deployLegacyResult.stderr}`);
+          }
+          
+          // Try with sudo for legacy command as well
+          if (deployLegacyResult.stdout.includes('permission denied') || deployLegacyResult.stderr.includes('permission denied')) {
+            console.log('Permission issue detected with legacy command, attempting with sudo...');
+            const sudoLegacyCmd = `cd ${project.path} && sudo docker-compose up -d 2>&1`;
+            const sudoLegacyResult = await executeSSHCommand(vm, sudoLegacyCmd);
+            
+            if (sudoLegacyResult.code === 0) {
+              console.log('Legacy deployment with sudo succeeded!');
+              // Sync containers after deployment
+              await syncContainers(project);
+              return {
+                success: true,
+                message: 'Project deployed successfully (with sudo and legacy docker-compose)'
+              };
+            } else {
+              console.log(`Sudo legacy deployment also failed: ${sudoLegacyResult.stdout}`);
+              if (sudoLegacyResult.stderr) {
+                console.log(`Sudo legacy error: ${sudoLegacyResult.stderr}`);
+              }
+            }
+          }
+          
+          return {
+            success: false,
+            message: `Deployment failed: ${deployLegacyResult.stderr || deployV2Result.stderr}`
+          };
+        }
+      } else {
+        // V2 syntax found but command failed for other reasons
+        return {
+          success: false,
+          message: `Deployment failed: ${deployV2Result.stderr}`
+        };
+      }
+    }
+    
+    // Sync containers after deployment
+    await syncContainers(project);
+    
+    return {
+      success: true,
+      message: 'Project deployed successfully'
+    };
+  } catch (error) {
+    console.error('Error deploying project:', error);
+    return {
+      success: false,
+      message: `Deployment error: ${error.message}`
+    };
+  }
+};
+
+// Stop a Docker project
+export const stopProject = async (project) => {
+  try {
+    const vm = project.virtualMachine;
+    
+    // Stop the project with docker-compose
+    const stopCmd = `cd ${project.path} && docker-compose down`;
+    const stopResult = await executeSSHCommand(vm, stopCmd);
+    
+    if (stopResult.code !== 0) {
+      return {
+        success: false,
+        message: `Stop failed: ${stopResult.stderr}`
+      };
+    }
+    
+    // Update container statuses
+    const containers = await Container.findAll({
+      where: { projectId: project.id }
+    });
+    
+    for (const container of containers) {
+      await container.update({ status: 'stopped' });
+    }
+    
+    return {
+      success: true,
+      message: 'Project stopped successfully'
+    };
+  } catch (error) {
+    console.error('Error stopping project:', error);
+    return {
+      success: false,
+      message: `Stop error: ${error.message}`
+    };
+  }
+};
+
+// Sync containers for a project
+export const syncContainers = async (project) => {
+  try {
+    const vm = project.virtualMachine;
+    
+    // Get containers from docker-compose
+    const listCmd = `cd ${project.path} && docker-compose ps -a --format json`;
+    const listResult = await executeSSHCommand(vm, listCmd);
+    
+    if (listResult.code !== 0) {
+      return {
+        success: false,
+        message: `Container sync failed: ${listResult.stderr}`
+      };
+    }
+    
+    // Parse container data
+    let containerData = [];
+    try {
+      // Handle both array of JSON objects and newline-separated JSON objects
+      const output = listResult.stdout.trim();
+      if (output.startsWith('[')) {
+        containerData = JSON.parse(output);
+      } else {
+        containerData = output.split('\n')
+          .filter(line => line.trim())
+          .map(line => JSON.parse(line));
+      }
+    } catch (parseError) {
+      console.error('Error parsing container data:', parseError, listResult.stdout);
+      return {
+        success: false,
+        message: `Error parsing container data: ${parseError.message}`
+      };
+    }
+    
+    // Update or create containers in database
+    for (const containerInfo of containerData) {
+      const name = containerInfo.Name || containerInfo.name;
+      const image = containerInfo.Image || containerInfo.image;
+      const status = parseContainerStatus(containerInfo.State || containerInfo.state || containerInfo.Status || containerInfo.status);
+      
+      // Get detailed status information
+      const statusDetails = containerInfo.Status || containerInfo.status;
+      
+      // Get port information
+      let ports = containerInfo.Ports || containerInfo.ports || [];
+      
+      // If ports is a string, try to parse it into a more structured format
+      if (typeof statusDetails === 'string' && statusDetails.includes('->')) {
+        // Extract port mappings from status string if they exist
+        const portMatches = statusDetails.match(/(\d+)\.(\d+)\.(\d+)\.(\d+):(\d+)->(\d+)/g);
+        if (portMatches && portMatches.length > 0) {
+          const extractedPorts = portMatches.map(portStr => {
+            const [publicPart, privatePart] = portStr.split('->');
+            const [ip, publicPort] = publicPart.split(':');
+            return {
+              IP: ip,
+              PublicPort: parseInt(publicPort, 10),
+              PrivatePort: parseInt(privatePart, 10),
+              Type: 'tcp' // Assume TCP by default
+            };
+          });
+          
+          // Only override if we found something
+          if (extractedPorts.length > 0) {
+            ports = extractedPorts;
+          }
+        }
+      }
+      
+      // Find or create container
+      const [container, created] = await Container.findOrCreate({
+        where: { 
+          name: name,
+          projectId: project.id
+        },
+        defaults: {
+          dockerId: containerInfo.ID || containerInfo.id,
+          image: image,
+          status: status,
+          status_details: statusDetails,
+          ports: ports,
+          created: new Date()
+        }
+      });
+      
+      // If container exists, update it
+      if (!created) {
+        await container.update({
+          dockerId: containerInfo.ID || containerInfo.id,
+          image: image,
+          status: status,
+          status_details: statusDetails,
+          ports: ports
+        });
+      }
+    }
+    
+    return {
+      success: true,
+      message: 'Containers synced successfully',
+      count: containerData.length
+    };
+  } catch (error) {
+    console.error('Error syncing containers:', error);
+    return {
+      success: false,
+      message: `Sync error: ${error.message}`
+    };
+  }
+};
+
+// Start a container
+export const startContainer = async (container) => {
+  try {
+    const project = container.dockerProject;
+    const vm = project.virtualMachine;
+    
+    // Start the container
+    const startCmd = `docker start ${container.dockerId}`;
+    const startResult = await executeSSHCommand(vm, startCmd);
+    
+    if (startResult.code !== 0) {
+      return {
+        success: false,
+        message: `Start failed: ${startResult.stderr}`
+      };
+    }
+    
+    // Update container status
+    await container.update({ status: 'running' });
+    
+    return {
+      success: true,
+      message: 'Container started successfully'
+    };
+  } catch (error) {
+    console.error('Error starting container:', error);
+    return {
+      success: false,
+      message: `Start error: ${error.message}`
+    };
+  }
+};
+
+// Stop a container
+export const stopContainer = async (container) => {
+  try {
+    const project = container.dockerProject;
+    const vm = project.virtualMachine;
+    
+    // Stop the container
+    const stopCmd = `docker stop ${container.dockerId}`;
+    const stopResult = await executeSSHCommand(vm, stopCmd);
+    
+    if (stopResult.code !== 0) {
+      return {
+        success: false,
+        message: `Stop failed: ${stopResult.stderr}`
+      };
+    }
+    
+    // Update container status
+    await container.update({ status: 'stopped' });
+    
+    return {
+      success: true,
+      message: 'Container stopped successfully'
+    };
+  } catch (error) {
+    console.error('Error stopping container:', error);
+    return {
+      success: false,
+      message: `Stop error: ${error.message}`
+    };
+  }
+};
+
+// Restart a container
+export const restartContainer = async (container) => {
+  try {
+    const project = container.dockerProject;
+    const vm = project.virtualMachine;
+    
+    // Restart the container
+    const restartCmd = `docker restart ${container.dockerId}`;
+    const restartResult = await executeSSHCommand(vm, restartCmd);
+    
+    if (restartResult.code !== 0) {
+      return {
+        success: false,
+        message: `Restart failed: ${restartResult.stderr}`
+      };
+    }
+    
+    // Update container status
+    await container.update({ status: 'running' });
+    
+    return {
+      success: true,
+      message: 'Container restarted successfully'
+    };
+  } catch (error) {
+    console.error('Error restarting container:', error);
+    return {
+      success: false,
+      message: `Restart error: ${error.message}`
+    };
+  }
+};
+
+// Get container logs
+export const getContainerLogs = async (container, lines = 100) => {
+  try {
+    console.log(`Getting logs for container ${container.name} (${container.id})`);
+    
+    // Check if container has a project association
+    if (!container.dockerProject && container.projectId) {
+      // Try to find the project
+      const { DockerProject } = await import('../models/index.js');
+      const project = await DockerProject.findByPk(container.projectId, {
+        include: [{ model: VirtualMachine, as: 'virtualMachine' }]
+      });
+      
+      if (project) {
+        container.dockerProject = project;
+      } else {
+        console.error(`No project found for container ${container.name}`);
+        return {
+          success: false,
+          logs: `Error: Container ${container.name} has no associated project.`
+        };
+      }
+    }
+    
+    if (!container.dockerProject || !container.dockerProject.virtualMachine) {
+      console.error(`Missing project or VM for container ${container.name}`);
+      return {
+        success: false,
+        logs: `Error: Container ${container.name} has no associated VM.`
+      };
+    }
+    
+    const project = container.dockerProject;
+    const vm = project.virtualMachine;
+    
+    // Ensure we have a dockerId
+    if (!container.dockerId) {
+      console.error(`Container ${container.name} has no Docker ID`);
+      
+      // Try to find the container by name
+      const findCmd = `docker ps -a --filter "name=${container.name}" --format "{{.ID}}"`;
+      const findResult = await executeSSHCommand(vm, findCmd);
+      
+      if (findResult.code === 0 && findResult.stdout.trim()) {
+        // Update the container with the found Docker ID
+        const dockerId = findResult.stdout.trim();
+        console.log(`Found Docker ID ${dockerId} for container ${container.name}`);
+        await container.update({ dockerId });
+        container.dockerId = dockerId;
+      } else {
+        return {
+          success: false,
+          logs: `Error: Container ${container.name} not found on the VM.`
+        };
+      }
+    }
+    
+    // Get container logs with timestamps
+    const logsCmd = `docker logs --tail ${lines} --timestamps ${container.dockerId} 2>&1`;
+    console.log(`Executing command: ${logsCmd}`);
+    const logsResult = await executeSSHCommand(vm, logsCmd);
+    
+    if (logsResult.code !== 0) {
+      console.error(`Error getting logs: ${logsResult.stderr}`);
+      return {
+        success: false,
+        logs: `Failed to get logs: ${logsResult.stderr || logsResult.stdout || 'Unknown error'}`
+      };
+    }
+    
+    return {
+      success: true,
+      logs: logsResult.stdout || 'No logs available'
+    };
+  } catch (error) {
+    console.error('Error getting container logs:', error);
+    return {
+      success: false,
+      logs: `Logs error: ${error.message}`
+    };
+  }
+};
+
+// Create an interactive shell session in a container
+export const createShellSession = async (container) => {
+  try {
+    console.log(`Creating shell session for container ${container.name} (${container.id})`);
+    
+    // Check if container has a project association
+    if (!container.dockerProject && container.projectId) {
+      // Try to find the project
+      const { DockerProject } = await import('../models/index.js');
+      const project = await DockerProject.findByPk(container.projectId, {
+        include: [{ model: VirtualMachine, as: 'virtualMachine' }]
+      });
+      
+      if (project) {
+        container.dockerProject = project;
+      } else {
+        console.error(`No project found for container ${container.name}`);
+        return {
+          success: false,
+          stdout: '',
+          stderr: `Error: Container ${container.name} has no associated project.`,
+          code: 1
+        };
+      }
+    }
+    
+    if (!container.dockerProject || !container.dockerProject.virtualMachine) {
+      console.error(`Missing project or VM for container ${container.name}`);
+      return {
+        success: false,
+        stdout: '',
+        stderr: `Error: Container ${container.name} has no associated VM.`,
+        code: 1
+      };
+    }
+    
+    const project = container.dockerProject;
+    const vm = project.virtualMachine;
+    
+    // Ensure we have a dockerId
+    if (!container.dockerId) {
+      console.error(`Container ${container.name} has no Docker ID`);
+      
+      // Try to find the container by name
+      const findCmd = `docker ps -a --filter "name=${container.name}" --format "{{.ID}}"`;
+      const findResult = await executeSSHCommand(vm, findCmd);
+      
+      if (findResult.code === 0 && findResult.stdout.trim()) {
+        // Update the container with the found Docker ID
+        const dockerId = findResult.stdout.trim();
+        console.log(`Found Docker ID ${dockerId} for container ${container.name}`);
+        await container.update({ dockerId });
+        container.dockerId = dockerId;
+      } else {
+        return {
+          success: false,
+          stdout: '',
+          stderr: `Error: Container ${container.name} not found on the VM.`,
+          code: 1
+        };
+      }
+    }
+    
+    // Check if container is running
+    const statusCmd = `docker inspect --format='{{.State.Running}}' ${container.dockerId} 2>/dev/null || echo "false"`;
+    const statusResult = await executeSSHCommand(vm, statusCmd);
+    
+    if (statusResult.stdout.trim() !== 'true') {
+      return {
+        success: false,
+        stdout: '',
+        stderr: `Container ${container.name} is not running. Please start it first.`,
+        code: 1
+      };
+    }
+    
+    // Create a shell session in the container
+    // Use a simple command to test if we can access the shell without -it flags
+    const shellTestCmd = `docker exec ${container.dockerId} /bin/sh -c "echo Shell access successful" 2>&1 || docker exec ${container.dockerId} /bin/bash -c "echo Shell access successful" 2>&1`;
+    console.log(`Testing shell access: ${shellTestCmd}`);
+    const shellTestResult = await executeSSHCommand(vm, shellTestCmd);
+    
+    // Check if we have shell access
+    if (shellTestResult.stdout.includes("Shell access successful")) {
+      // Determine which shell is available
+      const shellType = shellTestResult.stdout.includes("/bin/sh") ? "sh" : "bash";
+      console.log(`Shell access successful using ${shellType}`);
+      
+      return {
+        success: true,
+        stdout: `Shell access for container: ${container.name} (${container.dockerId})\nVM: ${vm.name}\nType 'exit' or 'quit' to close shell.`,
+        shellType: shellType,
+        containerName: container.name,
+        dockerId: container.dockerId,
+        vmId: vm.id,
+        vmName: vm.name,
+        code: 0
+      };
+    }
+    
+    // Try a different approach - check if specific shells exist
+    const checkShellsCmd = `docker exec ${container.dockerId} ls -la /bin/bash 2>/dev/null || docker exec ${container.dockerId} ls -la /bin/sh 2>/dev/null || echo "No shell found"`;
+    console.log(`Checking for available shells: ${checkShellsCmd}`);
+    const checkShellsResult = await executeSSHCommand(vm, checkShellsCmd);
+    
+    if (!checkShellsResult.stdout.includes("No shell found")) {
+      // Determine which shell is available
+      const shellType = checkShellsResult.stdout.includes("/bin/bash") ? "bash" : "sh";
+      console.log(`Found ${shellType} shell in container`);
+      
+      return {
+        success: true,
+        stdout: `Shell access for container: ${container.name} (${container.dockerId})\nVM: ${vm.name}\nType 'exit' or 'quit' to close shell.`,
+        shellType: shellType,
+        containerName: container.name,
+        dockerId: container.dockerId,
+        vmId: vm.id,
+        vmName: vm.name,
+        code: 0
+      };
+    }
+    
+    // If we got here, we couldn't find a shell
+    console.error(`No shell found in container ${container.name}`);
+    return {
+      success: false,
+      stdout: '',
+      stderr: `Failed to create shell session. The container might not have a shell available.`,
+      code: 1
+    };
+  } catch (error) {
+    console.error('Error creating shell session:', error);
+    return {
+      success: false,
+      stdout: '',
+      stderr: `Shell session error: ${error.message}`,
+      code: 1
+  }
+}
+
+if (!container.dockerProject || !container.dockerProject.virtualMachine) {
+  console.error(`Missing project or VM for container ${container.name}`);
+  return {
+    success: false,
+    stdout: '',
+    stderr: `Error: Container ${container.name} has no associated VM.`,
+    code: 1
+  };
+}
+
+const project = container.dockerProject;
+const vm = project.virtualMachine;
+
+// Ensure we have a dockerId
+if (!container.dockerId) {
+  console.error(`Container ${container.name} has no Docker ID`);
+  
+  // Try to find the container by name
+  const findCmd = `docker ps -a --filter "name=${container.name}" --format "{{.ID}}"`;
+  const findResult = await executeSSHCommand(vm, findCmd);
+  
+  if (findResult.code === 0 && findResult.stdout.trim()) {
+    // Update the container with the found Docker ID
+    const dockerId = findResult.stdout.trim();
+    console.log(`Found Docker ID ${dockerId} for container ${container.name}`);
+    await container.update({ dockerId });
+    container.dockerId = dockerId;
+  } else {
+    return {
+      success: false,
+      stdout: '',
+      stderr: `Error: Container ${container.name} not found on the VM.`,
+      code: 1
+    };
+  }
+}
+
+// Check if container is running
+const statusCmd = `docker inspect --format='{{.State.Running}}' ${container.dockerId} 2>/dev/null || echo "false"`;
+const statusResult = await executeSSHCommand(vm, statusCmd);
+
+if (statusResult.stdout.trim() !== 'true') {
+  return {
+    success: false,
+    stdout: '',
+    stderr: `Container ${container.name} is not running. Please start it first.`,
+    code: 1
+  };
+}
+
+// Create a shell session in the container
+// Use a simple command to test if we can access the shell without -it flags
+const shellTestCmd = `docker exec ${container.dockerId} /bin/sh -c "echo Shell access successful" 2>&1 || docker exec ${container.dockerId} /bin/bash -c "echo Shell access successful" 2>&1`;
+console.log(`Testing shell access: ${shellTestCmd}`);
+const shellTestResult = await executeSSHCommand(vm, shellTestCmd);
+
+// Check if we have shell access
+if (shellTestResult.stdout.includes("Shell access successful")) {
+  // Determine which shell is available
+  const shellType = shellTestResult.stdout.includes("/bin/sh") ? "sh" : "bash";
+  console.log(`Shell access successful using ${shellType}`);
+  
+  return {
+    success: true,
+    stdout: `Shell access for container: ${container.name} (${container.dockerId})\nVM: ${vm.name}\nType 'exit' or 'quit' to close shell.`,
+    shellType: shellType,
+    containerName: container.name,
+    dockerId: container.dockerId,
+    vmId: vm.id,
+    vmName: vm.name,
+    code: 0
+  };
+}
+
+// Try a different approach - check if specific shells exist
+const checkShellsCmd = `docker exec ${container.dockerId} ls -la /bin/bash 2>/dev/null || docker exec ${container.dockerId} ls -la /bin/sh 2>/dev/null || echo "No shell found"`;
+console.log(`Checking for available shells: ${checkShellsCmd}`);
+const checkShellsResult = await executeSSHCommand(vm, checkShellsCmd);
+
+if (!checkShellsResult.stdout.includes("No shell found")) {
+  // Determine which shell is available
+  const shellType = checkShellsResult.stdout.includes("/bin/bash") ? "bash" : "sh";
+  console.log(`Found ${shellType} shell in container`);
+  
+  return {
+    success: true,
+    stdout: `Shell access for container: ${container.name} (${container.dockerId})\nVM: ${vm.name}\nType 'exit' or 'quit' to close shell.`,
+    shellType: shellType,
+    containerName: container.name,
+    dockerId: container.dockerId,
+    vmId: vm.id,
+    vmName: vm.name,
+    code: 0
+  };
+}
+
+// If we got here, we couldn't find a shell
+console.error(`No shell found in container ${container.name}`);
+return {
+  success: false,
+  stdout: '',
+  stderr: `Failed to create shell session. The container might not have a shell available.`,
+  code: 1
+};
+} catch (error) {
+console.error('Error creating shell session:', error);
+return {
+  success: false,
+  stdout: '',
+  stderr: `Shell session error: ${error.message}`,
+  code: 1
+};
+}
+};
+
+// Execute a command on a container
+export const executeCommand = async (container, command, isShellSession = false) => {
+try {
+console.log(`Executing command '${command}' on container ${container.name} (${container.id})`);
+  
+// Check if container has a project association
+if (!container.dockerProject && container.projectId) {
+  // Try to find the project
+  const { DockerProject } = await import('../models/index.js');
+  const project = await DockerProject.findByPk(container.projectId, {
+    include: [{ model: VirtualMachine, as: 'virtualMachine' }]
+  });
+  
+  if (project) {
+    container.dockerProject = project;
+  } else {
+    console.error(`No project found for container ${container.name}`);
+    return {
+      code: execResult.code
+    };
+  } catch (error) {
+    console.error('Error executing command on container:', error);
+    return {
+      success: false,
+      stdout: '',
+      stderr: `Command execution error: ${error.message}`,
+      code: 1
+    };
+  }
+};
+
+// Get container status
+export const getContainerStatus = async (container) => {
+  try {
+    const project = container.dockerProject;
+    const vm = project.virtualMachine;
+    
+    // Get container status
+    const statusCmd = `docker inspect --format='{{.State.Status}} {{.State.Running}} {{.State.Restarting}} {{.State.ExitCode}}' ${container.dockerId}`;
+    const statusResult = await executeSSHCommand(vm, statusCmd);
+    
+    if (statusResult.code !== 0) {
+      return {
+        success: false,
+        message: `Failed to get status: ${statusResult.stderr}`
+      };
+    }
+    
+    // Parse status
+    const [status, running, restarting, exitCode] = statusResult.stdout.trim().split(' ');
+    let containerStatus = 'unknown';
+    
+    if (restarting === 'true') {
+      containerStatus = 'restarting';
+    } else if (running === 'true') {
+      containerStatus = 'running';
+    } else if (status === 'exited' || status === 'stopped') {
+      containerStatus = 'stopped';
+    } else if (status === 'dead') {
+      containerStatus = 'dead';
+    } else if (status === 'created') {
+      containerStatus = 'stopped';
+    } else {
+      containerStatus = 'error';
+    }
+    
+    // Get detailed information
+    const inspectCmd = `docker inspect ${container.dockerId}`;
+    const inspectResult = await executeSSHCommand(vm, inspectCmd);
+    
+    let statusDetails = status;
+    let ports = [];
+    
+    if (inspectResult.code === 0) {
+      try {
+        const inspectData = JSON.parse(inspectResult.stdout);
+        if (inspectData && inspectData.length > 0) {
+          // Get port mappings
+          const portBindings = inspectData[0].NetworkSettings?.Ports || {};
+          ports = Object.entries(portBindings).flatMap(([containerPort, hostBindings]) => {
+            if (!hostBindings) return [];
+            return hostBindings.map(binding => ({
+              IP: binding.HostIp || '0.0.0.0',
+              PublicPort: parseInt(binding.HostPort, 10),
+              PrivatePort: parseInt(containerPort.split('/')[0], 10),
+              Type: containerPort.split('/')[1] || 'tcp'
+            }));
+          });
+          
+          // Get status details
+          if (containerStatus === 'running') {
+            const startedAt = inspectData[0].State?.StartedAt;
+            if (startedAt) {
+              const startTime = new Date(startedAt);
+              const now = new Date();
+              const uptime = Math.floor((now - startTime) / 1000);
+              
+              if (uptime < 60) {
+                statusDetails = `Up for ${uptime} seconds`;
+              } else if (uptime < 3600) {
+                statusDetails = `Up for ${Math.floor(uptime / 60)} minutes`;
+              } else if (uptime < 86400) {
+                statusDetails = `Up for ${Math.floor(uptime / 3600)} hours`;
+              } else {
+                statusDetails = `Up for ${Math.floor(uptime / 86400)} days`;
+              }
+            }
+          } else if (containerStatus === 'stopped' || containerStatus === 'exited') {
+            const exitCode = inspectData[0].State?.ExitCode;
+            const finishedAt = inspectData[0].State?.FinishedAt;
+            
+            if (exitCode !== undefined && finishedAt) {
+              const exitTime = new Date(finishedAt);
+              const now = new Date();
+              const downtime = Math.floor((now - exitTime) / 1000);
+              
+              let downtimeStr = '';
+              if (downtime < 60) {
+                downtimeStr = `${downtime} seconds ago`;
+              } else if (downtime < 3600) {
+                downtimeStr = `${Math.floor(downtime / 60)} minutes ago`;
+              } else if (downtime < 86400) {
+                downtimeStr = `${Math.floor(downtime / 3600)} hours ago`;
+              } else {
+                downtimeStr = `${Math.floor(downtime / 86400)} days ago`;
+              }
+              
+              statusDetails = `Exited (${exitCode}) ${downtimeStr}`;
+            }
+          }
+        }
+      } catch (parseError) {
+        console.error('Error parsing inspect data:', parseError);
+      }
+    }
+    
+    // Update container in database
+    await container.update({
+      status: containerStatus,
+      status_details: statusDetails,
+      ports: ports
+    });
+    
+    return {
+      success: true,
+      status: containerStatus,
+      status_details: statusDetails,
+      ports: ports
+    };
+  } catch (error) {
+    console.error('Error getting container status:', error);
+    return {
+      success: false,
+      message: `Status error: ${error.message}`
+    };
+  }
+};
+
+// Check Docker socket permissions
+export const checkDockerPermissions = async (vm) => {
+  try {
+    console.log(`Checking Docker socket permissions on VM ${vm.name}...`);
+    
+    // Check if the current user can access the Docker socket
+    const checkPermCmd = `ls -la /var/run/docker.sock 2>&1 || echo "Socket not found"`;
+    const permResult = await executeSSHCommand(vm, checkPermCmd);
+    
+    console.log(`Docker socket permissions: ${permResult.stdout.trim()}`);
+    
+    // Check if user is in the docker group
+    const groupCmd = `groups ${vm.username} 2>&1 | grep docker || echo "Not in docker group"`;
+    const groupResult = await executeSSHCommand(vm, groupCmd);
+    
+    console.log(`Docker group membership: ${groupResult.stdout.trim()}`);
+    
+    // If there are permission issues, try to fix them
+    if (permResult.stdout.includes('Socket not found') || 
+        groupResult.stdout.includes('Not in docker group')) {
+      console.log('Potential Docker permission issues detected, attempting to fix...');
+      
+      // Add user to docker group if needed
+      const addGroupCmd = `sudo usermod -aG docker ${vm.username} 2>&1 || echo "Failed to add to group"`;
+      const addGroupResult = await executeSSHCommand(vm, addGroupCmd);
+      console.log(`Add to docker group result: ${addGroupResult.stdout.trim()}`);
+      
+      // Fix socket permissions if needed
+      const fixPermCmd = `sudo chmod 666 /var/run/docker.sock 2>&1 || echo "Failed to fix permissions"`;
+      const fixResult = await executeSSHCommand(vm, fixPermCmd);
+      console.log(`Fix permissions result: ${fixResult.stdout.trim()}`);
+      
+      return {
+        success: true,
+        fixed: true,
+        message: 'Attempted to fix Docker permissions'
+      };
+    }
+    
+    return {
+      success: true,
+      fixed: false,
+      message: 'Docker permissions appear to be correct'
+    };
+  } catch (error) {
+    console.error(`Error checking Docker permissions on VM ${vm.name}:`, error);
+    return {
+      success: false,
+      fixed: false,
+      message: `Error checking Docker permissions: ${error.message}`
+    };
+  }
+};
+
+// Scan a VM for containers and import them into the database
+export const scanVMContainers = async (vm) => {
+  try {
+    console.log(`Scanning VM ${vm.name} for containers...`);
+    
+    // Ensure Docker is installed
+    const dockerInstallResult = await ensureDockerInstalled(vm);
+    if (!dockerInstallResult.success) {
+      return dockerInstallResult;
+    }
+    
+    // Get all containers
+    const listCmd = 'docker ps -a --format "{{json .}}"';
+    const listResult = await executeSSHCommand(vm, listCmd);
+    
+    if (listResult.code !== 0) {
+      return {
+        success: false,
+        message: `Container scan failed: ${listResult.stderr}`
+      };
+    }
+    
+    // Parse container data
+    let containerData = [];
+    try {
+      // Split by newline and parse each line as JSON
+      containerData = listResult.stdout.split('\n')
+        .filter(line => line.trim())
+        .map(line => JSON.parse(line));
+    } catch (parseError) {
+      console.error('Error parsing container data:', parseError, listResult.stdout);
+      return {
+        success: false,
+        message: `Error parsing container data: ${parseError.message}`
+      };
+    }
+    
+    console.log(`Found ${containerData.length} containers on VM ${vm.name}`);
+    
+    // Import containers into the database
+    if (containerData.length > 0) {
+      try {
+        // Import the DockerProject model
+        const { DockerProject } = await import('../models/index.js');
+        
+        // Create a default project for discovered containers if needed
+        const defaultProjectName = `Discovered on ${vm.name}`;
+        const defaultProjectPath = '/discovered';
+        
+        // Find or create the default project
+        let [defaultProject, created] = await DockerProject.findOrCreate({
+          where: { 
+            name: defaultProjectName,
+            vmId: vm.id
+          },
+          defaults: {
+            path: defaultProjectPath,
+            status: 'running',
+            description: `Automatically created for containers discovered on ${vm.name}`,
+            composeFile: 'version: \'3\'\nservices:\n  # This project was automatically created for discovered containers'
+          }
+        });
+        
+        if (created) {
+          console.log(`Created default project for discovered containers: ${defaultProjectName}`);
+        }
+        
+        // Process each container
+        let importedCount = 0;
+        for (const containerInfo of containerData) {
+          try {
+            // Extract container information
+            const dockerId = containerInfo.ID || containerInfo.id || '';
+            const name = containerInfo.Names || containerInfo.names || containerInfo.Name || containerInfo.name || dockerId;
+            const image = containerInfo.Image || containerInfo.image || 'unknown';
+            const status = parseContainerStatus(containerInfo.State || containerInfo.state || containerInfo.Status || containerInfo.status);
+            const statusDetails = containerInfo.Status || containerInfo.status || '';
+            
+            // Extract port information if available
+            let ports = [];
+            if (containerInfo.Ports || containerInfo.ports) {
+              ports = containerInfo.Ports || containerInfo.ports;
+            } else if (typeof statusDetails === 'string' && statusDetails.includes('->')) {
+              // Try to extract port information from status string
+              const portMatches = statusDetails.match(/(\d+)\.(\d+)\.(\d+)\.(\d+):(\d+)->(\d+)/g);
+              if (portMatches && portMatches.length > 0) {
+                ports = portMatches.map(portStr => {
+                  const [publicPart, privatePart] = portStr.split('->');
+                  const [ip, publicPort] = publicPart.split(':');
+                  return {
+                    IP: ip,
+                    PublicPort: parseInt(publicPort, 10),
+                    PrivatePort: parseInt(privatePart, 10),
+                    Type: 'tcp' // Assume TCP by default
+                  };
+                });
+              }
+            }
+            
+            // Find or create the container in the database
+            const [container, containerCreated] = await Container.findOrCreate({
+              where: { dockerId },
+              defaults: {
+                name: Array.isArray(name) ? name[0].replace(/^\//,'') : name.replace(/^\//,''),
+                image,
+                status,
+                status_details: statusDetails,
+                ports: JSON.stringify(ports), // Store ports as JSON string to ensure compatibility
+                projectId: defaultProject.id,
+                docker_project_id: defaultProject.id, // Add for backward compatibility
+                created: new Date()
+              }
+            });
+            
+            // If container exists but doesn't have a project, associate it with the default project
+            if (!containerCreated && !container.projectId) {
+              await container.update({ projectId: defaultProject.id });
+            }
+            
+            // Update container information if it exists
+            if (!containerCreated) {
+              await container.update({
+                image,
+                status,
+                status_details: statusDetails,
+                ports: JSON.stringify(ports)
+              });
+              
+              // Ensure the container has a project association
+              if (!container.projectId && !container.docker_project_id) {
+                await container.update({
+                  projectId: defaultProject.id,
+                  docker_project_id: defaultProject.id
+                });
+              }
+            }
+            
+            importedCount++;
+          } catch (containerError) {
+            console.error(`Error importing container:`, containerError);
+          }
+        }
+        
+        console.log(`Successfully imported ${importedCount} containers from VM ${vm.name}`);
+      } catch (importError) {
+        console.error(`Error importing containers:`, importError);
+      }
+    }
+    
+    return {
+      success: true,
+      containers: containerData,
+      count: containerData.length,
+      imported: true
+    };
+  } catch (error) {
+    console.error(`Error scanning VM ${vm.name} for containers:`, error);
+    return {
+      success: false,
+      message: `Scan error: ${error.message}`
+    };
+  }
+};
