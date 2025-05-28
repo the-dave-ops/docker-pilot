@@ -46,6 +46,8 @@ export default function LogsPage() { // Renamed
   const [autoRefresh, setAutoRefresh] = useState(false);
   const [refreshIntervalId, setRefreshIntervalId] = useState(null);
   const [isRefreshingManually, setIsRefreshingManually] = useState(false);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [filteredLogs, setFilteredLogs] = useState('');
   const logsEndRef = useRef(null);
   const location = useLocation();
 
@@ -143,25 +145,48 @@ export default function LogsPage() { // Renamed
   };
 
 
-  const fetchContainerLogs = async (containerIdToFetch, silent = false) => {
-    if (!containerIdToFetch) {
-        setLogs("No container selected.");
-        return;
-    }
+  const filterLogs = (logContent, term) => {
+    if (!term.trim()) return logContent;
+    const lines = logContent.split('\n');
+    const filtered = lines.filter(line => 
+      line.toLowerCase().includes(term.toLowerCase())
+    );
+    return filtered.join('\n');
+  };
+
+  const fetchContainerLogs = async (containerId, silent = false) => {
+    if (!containerId) return;
+    
     if (!silent) setLoadingLogs(true);
-    setError("");
+    
     try {
-      const data = await api.getContainerLogs(containerIdToFetch); // containerIdToFetch is DB ID
-      setLogs(data.logs || "No logs available for this container or an error occurred.");
-      if(!silent) scrollToBottom();
+      const logData = await api.getContainerLogs(containerId);
+      setLogs(logData);
+      setFilteredLogs(filterLogs(logData, searchTerm));
+      setError("");
+      
+      // Scroll to bottom if not auto-refreshing
+      if (!silent) {
+        setTimeout(() => {
+          scrollToBottom();
+        }, 100);
+      }
     } catch (err) {
-      console.error("Error loading container logs:", err);
-      setLogs(`Error loading logs: ${err.message}`);
-      setError(`Failed to load logs for container: ${currentContainer?.name || containerIdToFetch}.`);
+      console.error("Error fetching logs:", err);
+      setError(`Failed to load logs: ${err.message}`);
+      setLogs("");
+      setFilteredLogs("");
     } finally {
-      if (!silent) setLoadingLogs(false);
+      setLoadingLogs(false);
+      setIsRefreshingManually(false);
     }
   };
+
+  useEffect(() => {
+    if (logs) {
+      setFilteredLogs(filterLogs(logs, searchTerm));
+    }
+  }, [searchTerm, logs]);
 
   const handleRefreshManually = async () => {
     if (!selectedContainerId) return;
@@ -382,13 +407,46 @@ export default function LogsPage() { // Renamed
               <TabsContent value="logs" className="m-0">
                 <CardContent className="p-0">
                   <div className="relative">
-                    <pre className="bg-black text-green-400 p-4 rounded-md text-sm font-mono whitespace-pre-wrap overflow-y-auto h-[600px]">
+                    {/* Search Box */}
+                    <div className="p-3 border-b bg-gray-50 dark:bg-gray-800">
+                      <div className="relative max-w-md">
+                        <input
+                          type="text"
+                          placeholder="Search logs..."
+                          value={searchTerm}
+                          onChange={(e) => setSearchTerm(e.target.value)}
+                          className="w-full pl-10 pr-4 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-white"
+                          disabled={!logs || loadingLogs}
+                        />
+                        <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                          <svg className="h-5 w-5 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                          </svg>
+                        </div>
+                        {searchTerm && (
+                          <button
+                            onClick={() => setSearchTerm('')}
+                            className="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-400 hover:text-gray-600 dark:text-gray-300 dark:hover:text-gray-100"
+                          >
+                            <XCircle className="h-5 w-5" />
+                          </button>
+                        )}
+                      </div>
+                      {searchTerm && (
+                        <div className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                          {filteredLogs.split('\n').filter(Boolean).length} line{filteredLogs.split('\n').filter(Boolean).length !== 1 ? 's' : ''} found
+                        </div>
+                      )}
+                    </div>
+                    
+                    {/* Logs Display */}
+                    <pre className="bg-black text-green-400 p-4 rounded-b-md text-sm font-mono whitespace-pre-wrap overflow-y-auto h-[550px]">
                       {loadingLogs ? (
                         <div className="flex justify-center items-center h-full">
                           <Loader2 className="w-6 h-6 animate-spin text-gray-500" />
                         </div>
-                      ) : logs ? (
-                        logs
+                      ) : filteredLogs ? (
+                        filteredLogs
                       ) : (
                         <span className="text-gray-600">No logs available or an error occurred.</span>
                       )}

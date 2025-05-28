@@ -118,49 +118,59 @@ export default function Layout({ children, currentPageName }) {
 
   const menuItems = [
     {
+      name: "Dashboard",
+      icon: <MonitorPlay className="w-5 h-5" />,
+      path: createPageUrl("Dashboard"),
+      matchPath: ["", "Dashboard"]
+    },
+    {
       name: 'App Catalog',
       path: '/catalog',
       icon: <Layers className="w-5 h-5" />,
-    },
-    {
-      name: "Dashboard",
-      icon: <MonitorPlay className="w-5 h-5" />,
-      path: createPageUrl("Dashboard")
+      matchPath: ["catalog"]
     },
     {
       name: "Virtual Machines",
       icon: <Server className="w-5 h-5" />,
-      path: createPageUrl("VirtualMachines")
+      path: createPageUrl("VirtualMachines"),
+      matchPath: ["VirtualMachines"]
     },
     {
       name: "Projects",
       icon: <Layers className="w-5 h-5" />,
-      path: createPageUrl("Projects")
+      path: createPageUrl("Projects"),
+      matchPath: ["Projects"]
     },
     {
       name: "Containers",
       icon: <Container className="w-5 h-5" />,
-      path: createPageUrl("Containers")
+      path: createPageUrl("Containers"),
+      matchPath: ["Containers"]
     },
     {
       name: "Editor",
       icon: <FileCode className="w-5 h-5" />,
-      path: createPageUrl("Editor")
+      path: createPageUrl("Editor"),
+      matchPath: ["Editor"]
     },
     {
       name: "Logs",
       icon: <Terminal className="w-5 h-5" />,
-      path: createPageUrl("Logs")
+      path: createPageUrl("Logs"),
+      matchPath: ["Logs"]
     },
     {
       name: "Settings",
       icon: <Settings className="w-5 h-5" />,
-      path: createPageUrl("Settings")
+      path: createPageUrl("Settings"),
+      matchPath: ["Settings"]
     }
   ];
 
-  const isActive = (pageName) => {
-    return currentPageName === pageName;
+  const isActive = (menuItem) => {
+    if (!menuItem || !menuItem.matchPath) return false;
+    const currentPath = location.pathname.replace(/^\/+|\/+$/g, '').split('/').pop() || 'Dashboard';
+    return menuItem.matchPath.some(path => path === currentPath);
   };
 
   return (
@@ -185,7 +195,7 @@ export default function Layout({ children, currentPageName }) {
                     to={item.path}
                     className={cn(
                       "group flex items-center px-2 py-2 text-sm font-medium rounded-md transition-colors",
-                      isActive(item.name)
+                      isActive(item)
                         ? "bg-blue-100 text-blue-700 dark:bg-blue-900 dark:text-blue-200"
                         : "text-gray-600 hover:bg-gray-50 hover:text-gray-900 dark:text-gray-300 dark:hover:bg-gray-800 dark:hover:text-gray-200"
                     )}
@@ -193,7 +203,7 @@ export default function Layout({ children, currentPageName }) {
                     {React.cloneElement(item.icon, {
                       className: cn(
                         "mr-3 flex-shrink-0 h-5 w-5",
-                        isActive(item.name) 
+                        isActive(item)
                           ? "text-blue-500 dark:text-blue-400" 
                           : "text-gray-400 group-hover:text-gray-500 dark:text-gray-400 dark:group-hover:text-gray-300"
                       )
@@ -277,7 +287,7 @@ export default function Layout({ children, currentPageName }) {
                 to={item.path}
                 className={cn(
                   "group flex items-center px-2 py-2 text-base font-medium rounded-md transition-colors",
-                  isActive(item.name)
+                  isActive(item)
                     ? "bg-blue-100 text-blue-700 dark:bg-blue-900 dark:text-blue-200"
                     : "text-gray-600 hover:bg-gray-50 hover:text-gray-900 dark:text-gray-300 dark:hover:bg-gray-700 dark:hover:text-gray-200"
                 )}
@@ -286,7 +296,7 @@ export default function Layout({ children, currentPageName }) {
                 {React.cloneElement(item.icon, {
                   className: cn(
                     "mr-4 flex-shrink-0 h-6 w-6",
-                    isActive(item.name) 
+                    isActive(item)
                       ? "text-blue-500 dark:text-blue-400" 
                       : "text-gray-400 group-hover:text-gray-500 dark:text-gray-400 dark:group-hover:text-gray-300"
                   )

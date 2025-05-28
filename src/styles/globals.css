@@ -1,6 +1,6 @@
 /* Global CSS Variables */
 :root {
-  --background: 0 0% 100%;
+  --background: 278 35% 89%;  /* hsl(278, 35%, 89%) */
   --foreground: 222.2 84% 4.9%;
   --card: 0 0% 100%;
   --card-foreground: 222.2 84% 4.9%;
