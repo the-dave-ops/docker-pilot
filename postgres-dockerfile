@@ -1,0 +1,11 @@
+FROM postgres:14-alpine
+
+# Install bash and common utilities
+RUN apk add --no-cache bash coreutils findutils grep
+
+# Set bash as the default shell
+SHELL ["/bin/bash", "-c"]
+
+# Keep the default entrypoint
+ENTRYPOINT ["docker-entrypoint.sh"]
+CMD ["postgres"]

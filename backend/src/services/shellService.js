@@ -1,5 +1,6 @@
 import { executeSSHCommand } from './sshService.js';
 import { VirtualMachine } from '../models/index.js';
+import { fixShellCommand, generateContainerCommand } from './shell-fix.js';
 
 // Execute a shell command in a container
 export const executeShellCommand = async (container, command) => {
@@ -87,48 +88,22 @@ export const executeShellCommand = async (container, command) => {
       };
     }
     
-    // Try different shell approaches
+    // Use our shell-fix utility to generate a robust command that will work in any container
+    const fixedCommand = fixShellCommand(command);
+    console.log(`Fixed command: ${fixedCommand}`);
     
-    // 1. Try with sh -c
-    const shCmd = `docker exec ${container.dockerId} sh -c "${command.replace(/"/g, '\\"')}" 2>&1`;
-    console.log(`Executing with sh: ${shCmd}`);
-    const shResult = await executeSSHCommand(vm, shCmd);
+    // Generate a container command with fallbacks
+    const containerCmd = generateContainerCommand(container.dockerId, command);
+    console.log(`Executing robust container command: ${containerCmd}`);
     
-    // If sh command succeeded or didn't have the specific error, return its result
-    if (shResult.code === 0 || !shResult.stderr.includes('not a function')) {
-      return {
-        success: shResult.code === 0,
-        stdout: shResult.stdout,
-        stderr: shResult.stderr || '',
-        code: shResult.code
-      };
-    }
-    
-    // 2. Try with bash -c
-    const bashCmd = `docker exec ${container.dockerId} bash -c "${command.replace(/"/g, '\\"')}" 2>&1`;
-    console.log(`Executing with bash: ${bashCmd}`);
-    const bashResult = await executeSSHCommand(vm, bashCmd);
-    
-    // If bash command succeeded or didn't have the specific error, return its result
-    if (bashResult.code === 0 || !bashResult.stderr.includes('not a function')) {
-      return {
-        success: bashResult.code === 0,
-        stdout: bashResult.stdout,
-        stderr: bashResult.stderr || '',
-        code: bashResult.code
-      };
-    }
-    
-    // 3. As a last resort, try direct execution
-    const execCmd = `docker exec ${container.dockerId} ${command} 2>&1`;
-    console.log(`Trying direct execution: ${execCmd}`);
-    const execResult = await executeSSHCommand(vm, execCmd);
+    // Execute the command
+    const result = await executeSSHCommand(vm, containerCmd);
     
     return {
-      success: execResult.code === 0,
-      stdout: execResult.stdout,
-      stderr: execResult.stderr || '',
-      code: execResult.code
+      success: result.code === 0,
+      stdout: result.stdout,
+      stderr: result.stderr || '',
+      code: result.code
     };
   } catch (error) {
     console.error('Error executing shell command on container:', error);

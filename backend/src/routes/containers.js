@@ -482,4 +482,32 @@ router.post('/:id/exec', [
   }
 });
 
+// Deploy a Bitnami app by fetching its compose file and deploying to a VM
+import axios from 'axios';
+import { deployBitnamiComposeOnVM } from '../services/dockerService.js';
+
+router.post('/deploy-bitnami', [
+  body('appName').notEmpty().withMessage('App name is required'),
+  body('projectName').notEmpty().withMessage('Project name is required'),
+  body('vmName').notEmpty().withMessage('VM name is required'),
+  body('composeUrl').isURL().withMessage('Compose URL is required'),
+], async (req, res) => {
+  try {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) {
+      return res.status(400).json({ errors: errors.array() });
+    }
+    const { appName, projectName, vmName, composeUrl } = req.body;
+    // Fetch the compose YAML
+    const composeRes = await axios.get(composeUrl);
+    const composeYAML = composeRes.data;
+    // Deploy using service
+    const result = await deployBitnamiComposeOnVM({ appName, projectName, vmName, composeYAML, user: req.user });
+    res.json({ success: true, result });
+  } catch (error) {
+    console.error('Error deploying Bitnami app:', error);
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
 export default router;

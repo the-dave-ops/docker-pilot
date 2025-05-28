@@ -19,6 +19,7 @@ import Home from "./Home";
 import Deployment from "./Deployment";
 
 import { BrowserRouter as Router, Route, Routes, useLocation } from 'react-router-dom';
+import AppCatalog from './AppCatalog';
 
 const PAGES = {
     
@@ -84,7 +85,7 @@ function PagesContent() {
                 <Route path="/Home" element={<Home />} />
                 
                 <Route path="/Deployment" element={<Deployment />} />
-                
+                <Route path="/catalog" element={<AppCatalog />} />
             </Routes>
         </Layout>
     );

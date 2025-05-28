@@ -118,6 +118,11 @@ export default function Layout({ children, currentPageName }) {
 
   const menuItems = [
     {
+      name: 'App Catalog',
+      path: '/catalog',
+      icon: <Layers className="w-5 h-5" />,
+    },
+    {
       name: "Dashboard",
       icon: <MonitorPlay className="w-5 h-5" />,
       path: createPageUrl("Dashboard")

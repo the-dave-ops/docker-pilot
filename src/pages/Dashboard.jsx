@@ -485,7 +485,28 @@ export default function Dashboard() {
             </TabsContent>
           </Tabs>
         </div>
-        
+
+        {/* App Catalog Shortcut Card */}
+        <div>
+          <Card className="mb-6">
+            <CardHeader>
+              <CardTitle className="text-lg flex items-center gap-2">
+                <Layers className="w-5 h-5 text-blue-500" />
+                App Catalog
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <p className="mb-4 text-gray-600 dark:text-gray-300">Browse and deploy from the full Bitnami App Catalog.</p>
+              <Link to="/catalog">
+                <Button variant="default">
+                  <Layers className="h-4 w-4 mr-2" />
+                  Open App Catalog
+                </Button>
+              </Link>
+            </CardContent>
+          </Card>
+        </div>
+
         <div>
           <Card>
             <CardHeader>

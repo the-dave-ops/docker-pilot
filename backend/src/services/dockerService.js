@@ -1,6 +1,60 @@
 import { executeSSHCommand } from './sshService.js';
 import { VirtualMachine, Container, DockerProject } from '../models/index.js';
 
+// Deploy a Bitnami app using a compose YAML on a VM by name
+export const deployBitnamiComposeOnVM = async ({ appName, projectName, vmName, composeYAML, user }) => {
+  try {
+    // Find VM by name and user
+    const vm = await VirtualMachine.findOne({ where: { name: vmName, userId: user.id } });
+    if (!vm) {
+      throw new Error(`VM '${vmName}' not found for user`);
+    }
+    // Ensure Docker and Compose are installed
+    const dockerInstallResult = await ensureDockerInstalled(vm);
+    if (!dockerInstallResult.success) {
+      return dockerInstallResult;
+    }
+    // Create a new project in DB
+    const projectPath = `/opt/docker-projects/${projectName.replace(/[^a-zA-Z0-9_-]/g, '_')}`;
+    let project = await DockerProject.findOne({ where: { name: projectName, vmId: vm.id } });
+    if (!project) {
+      project = await DockerProject.create({
+        name: projectName,
+        vmId: vm.id,
+        path: projectPath,
+        composeFile: composeYAML,
+        created: new Date()
+      });
+    } else {
+      // Update compose file if project exists
+      await project.update({ composeFile: composeYAML });
+    }
+    // Create directory on VM
+    await executeSSHCommand(vm, `mkdir -p ${projectPath}`);
+    // Write compose YAML to VM
+    const writeComposeCmd = `cat > ${projectPath}/docker-compose.yml << 'EOL'
+${composeYAML}
+EOL`;
+    await executeSSHCommand(vm, writeComposeCmd);
+    // Deploy with Docker Compose
+    let deployResult = await executeSSHCommand(vm, `cd ${projectPath} && docker-compose up -d`);
+    if (deployResult.code !== 0) {
+      // Try with docker compose plugin
+      deployResult = await executeSSHCommand(vm, `cd ${projectPath} && docker compose up -d`);
+    }
+    if (deployResult.code !== 0) {
+      return { success: false, message: `Failed to deploy: ${deployResult.stderr}` };
+    }
+    // Sync containers in DB
+    await project.reload({ include: [{ model: VirtualMachine, as: 'virtualMachine' }] });
+    await syncContainers(project);
+    return { success: true, message: 'App deployed successfully', output: deployResult.stdout };
+  } catch (error) {
+    console.error('Error in deployBitnamiComposeOnVM:', error);
+    return { success: false, message: error.message };
+  }
+};
+
 // Deploy a project
 export const deployProject = async (project, vm = null, additionalFiles = []) => {
   try {

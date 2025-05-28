@@ -85,9 +85,29 @@ export const executeCommand = async (container, command, isShellSession = false)
     }
     
     // For shell commands, we need a different approach
-    // First, try with sh -c
-    const shCmd = `docker exec ${container.dockerId} sh -c "${command.replace(/"/g, '\\"')}" 2>&1`;
-    console.log(`Executing with sh: ${shCmd}`);
+    // First, check if this is a basic command that needs special handling
+    const basicCommands = ['ls', 'pwd', 'cd', 'cat', 'grep', 'find', 'mkdir', 'rm', 'cp', 'mv'];
+    const commandName = command.trim().split(' ')[0];
+    
+    if (basicCommands.includes(commandName)) {
+      // For basic commands, use 'command' prefix to bypass shell functions
+      const modifiedCmd = `docker exec ${container.dockerId} command ${command} 2>&1`;
+      console.log(`Executing basic command with 'command' prefix: ${modifiedCmd}`);
+      const cmdResult = await executeSSHCommand(vm, modifiedCmd);
+      
+      if (cmdResult.code === 0) {
+        return {
+          success: true,
+          stdout: cmdResult.stdout,
+          stderr: cmdResult.stderr || '',
+          code: 0
+        };
+      }
+    }
+    
+    // Try with sh -c
+    const shCmd = `docker exec ${container.dockerId} sh -c "command ${command.replace(/"/g, '\"')}" 2>&1`;
+    console.log(`Executing with sh and command prefix: ${shCmd}`);
     const shResult = await executeSSHCommand(vm, shCmd);
     
     if (shResult.code === 0 || !shResult.stderr.includes('not a function')) {
@@ -99,9 +119,9 @@ export const executeCommand = async (container, command, isShellSession = false)
       };
     }
     
-    // If sh failed with "not a function" error, try with bash -c
-    const bashCmd = `docker exec ${container.dockerId} bash -c "${command.replace(/"/g, '\\"')}" 2>&1`;
-    console.log(`Executing with bash: ${bashCmd}`);
+    // If sh failed, try with bash -c
+    const bashCmd = `docker exec ${container.dockerId} bash -c "command ${command.replace(/"/g, '\"')}" 2>&1`;
+    console.log(`Executing with bash and command prefix: ${bashCmd}`);
     const bashResult = await executeSSHCommand(vm, bashCmd);
     
     if (bashResult.code === 0 || !bashResult.stderr.includes('not a function')) {

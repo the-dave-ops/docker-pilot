@@ -1,0 +1,22 @@
+[
+  {
+    "name": "WordPress",
+    "logo": "https://bitnami.com/assets/stacks/wordpress/img/wordpress-stack-220x234.png",
+    "composeUrl": "https://raw.githubusercontent.com/bitnami/containers/main/bitnami/wordpress/docker-compose.yml"
+  },
+  {
+    "name": "Redmine",
+    "logo": "https://bitnami.com/assets/stacks/redmine/img/redmine-stack-220x234.png",
+    "composeUrl": "https://raw.githubusercontent.com/bitnami/containers/main/bitnami/redmine/docker-compose.yml"
+  },
+  {
+    "name": "Magento",
+    "logo": "https://bitnami.com/assets/stacks/magento/img/magento-stack-220x234.png",
+    "composeUrl": "https://raw.githubusercontent.com/bitnami/containers/main/bitnami/magento/docker-compose.yml"
+  },
+  {
+    "name": "MySQL",
+    "logo": "https://bitnami.com/assets/stacks/mysql/img/mysql-stack-220x234.png",
+    "composeUrl": "https://raw.githubusercontent.com/bitnami/containers/main/bitnami/mysql/docker-compose.yml"
+  }
+]
