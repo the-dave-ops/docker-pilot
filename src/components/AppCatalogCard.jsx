@@ -26,9 +26,26 @@ export default function AppCatalogCard({ app }) {
   const fetchVMs = async () => {
     setLoadingVms(true);
     setError(null);
+    
     try {
-      // Use the API service instead of direct fetch
-      const vmData = await api.getVMs();
+      // Check if we have an auth token
+      const token = localStorage.getItem('authToken');
+      if (!token) {
+        throw new Error('Authentication required. Please log in again.');
+      }
+      
+      // Use the API service with proper error handling
+      const vmData = await api.getVMs().catch(error => {
+        console.error('API Error:', error);
+        if (error.status === 401) {
+          throw new Error('Session expired. Please log in again.');
+        }
+        throw error;
+      });
+      
+      if (!Array.isArray(vmData)) {
+        throw new Error('Invalid response format from server');
+      }
       
       // Filter for online VMs
       const onlineVMs = vmData.filter(vm => vm.status === 'online');
@@ -40,22 +57,12 @@ export default function AppCatalogCard({ app }) {
       } else if (vmData.length > 0) {
         // If there are VMs but none are online, show a helpful message
         setError(`Found ${vmData.length} VMs, but none are online. Please start a VM first.`);
+      } else {
+        setError('No virtual machines found. Please create a VM first.');
       }
     } catch (e) {
       console.error('Error fetching VMs:', e);
-      
-      // Only use mock data if we're in development mode
-      if (import.meta.env.DEV) {
-        console.log('Using mock VM data for development');
-        const mockVMs = [
-          { id: '1', name: 'dev-server', host: '192.168.1.100', status: 'online' },
-          { id: '2', name: 'staging-server', host: '192.168.1.101', status: 'online' },
-        ];
-        setVms(mockVMs);
-        setVmName(mockVMs[0].name);
-      } else {
-        setError(`Error loading VMs: ${e.message || 'Unknown error'}`); 
-      }
+      setError(e.message || 'Failed to load VMs. Please try again.');
     } finally {
       setLoadingVms(false);
     }
@@ -164,7 +171,14 @@ export default function AppCatalogCard({ app }) {
     setIsSubmitting(true);
     setError(null);
     setSuccess(false);
+    
     try {
+      // Check authentication
+      const token = localStorage.getItem('authToken');
+      if (!token) {
+        throw new Error('Authentication required. Please log in again.');
+      }
+      
       // Validate inputs
       if (!projectName.trim()) {
         throw new Error('Project name is required');
@@ -173,19 +187,36 @@ export default function AppCatalogCard({ app }) {
         throw new Error('Please select a virtual machine');
       }
       
+      // Ensure we have compose content
+      if (!composeContent) {
+        throw new Error('Docker Compose content is missing. Please try again.');
+      }
+      
+      // Prepare the request
+      const payload = {
+        appName: app.name,
+        projectName: projectName.trim(),
+        vmName: vmName.trim(),
+        composeUrl: app.composeUrl, // Keep for backward compatibility
+        composeContent: composeContent // Include the compose content directly
+      };
+      
+      console.log('Sending deployment request with compose content (first 200 chars):', 
+        composeContent.substring(0, 200) + (composeContent.length > 200 ? '...' : '')
+      );
+      
       // Make the API call
       const res = await fetch('/api/containers/deploy-bitnami', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          appName: app.name,
-          projectName,
-          vmName,
-          composeUrl: app.composeUrl
-        })
+        headers: { 
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`,
+          'X-Request-ID': `frontend-${Date.now()}`
+        },
+        body: JSON.stringify(payload)
       });
       
-      // Handle different response scenarios
+      // Handle response
       let data;
       try {
         data = await res.json();
@@ -194,7 +225,14 @@ export default function AppCatalogCard({ app }) {
         throw new Error('Invalid response from server. Please try again.');
       }
       
-      if (!res.ok || !data.success) {
+      if (!res.ok) {
+        if (res.status === 401) {
+          throw new Error('Session expired. Please log in again.');
+        }
+        throw new Error(data.message || `Deployment failed with status ${res.status}`);
+      }
+      
+      if (!data.success) {
         throw new Error(data.message || 'Deployment failed');
       }
       

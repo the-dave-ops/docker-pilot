@@ -25,7 +25,8 @@ services:
       - postgres
     environment:
       - PORT=5001
-      - NODE_ENV=production
+      - NODE_ENV=development  # Set to development to enable SSL bypass
+      - NODE_TLS_REJECT_UNAUTHORIZED=0  # Temporarily disable SSL verification
       - JWT_SECRET=change_this_to_a_secure_secret
       - DB_HOST=postgres
       - DB_PORT=5432
@@ -35,6 +36,12 @@ services:
       - ADMIN_EMAIL=admin@example.com
       - ADMIN_PASSWORD=adminpassword
       - ADMIN_FULLNAME=Admin User
+      # SSL/TLS related environment variables
+      - NODE_EXTRA_CA_CERTS=/etc/ssl/certs/ca-certificates.crt
+      - SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt
+      - SSL_CERT_DIR=/etc/ssl/certs
+    volumes:
+      - /etc/ssl/certs:/etc/ssl/certs:ro  # Mount system certificates
     networks:
       - app-network
     restart: unless-stopped

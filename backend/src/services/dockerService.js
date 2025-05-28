@@ -15,7 +15,7 @@ export const deployBitnamiComposeOnVM = async ({ appName, projectName, vmName, c
       return dockerInstallResult;
     }
     // Create a new project in DB
-    const projectPath = `/opt/docker-projects/${projectName.replace(/[^a-zA-Z0-9_-]/g, '_')}`;
+    const projectPath = `${projectName.replace(/[^a-zA-Z0-9_-]/g, '_')}`;
     let project = await DockerProject.findOne({ where: { name: projectName, vmId: vm.id } });
     if (!project) {
       project = await DockerProject.create({
