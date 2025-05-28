@@ -60,7 +60,7 @@ export default function SettingsPage() {
   const [settings, setSettings] = useState({
     autoRefreshLogs: true,
     refreshInterval: 5, // seconds
-    darkMode: false,
+    theme: localStorage.getItem('theme') || 'light', // 'light', 'dark', or 'ocean'
     sidebarCollapsed: false, // This might be harder to implement globally from here
     notifications: true, // Mocked, no real notification system
     securityAlerts: true // Mocked
@@ -74,13 +74,13 @@ export default function SettingsPage() {
 
     const storedSettings = localStorage.getItem('appSettings');
     if (storedSettings) {
-      setSettings(JSON.parse(storedSettings));
-    } else {
-      // Sync initial dark mode from theme in localStorage if appSettings not found
-      const theme = localStorage.getItem('theme');
-      if (theme === 'dark') {
-        setSettings(prev => ({ ...prev, darkMode: true }));
+      const parsedSettings = JSON.parse(storedSettings);
+      // Migrate from darkMode boolean to theme string
+      if (parsedSettings.darkMode !== undefined) {
+        parsedSettings.theme = parsedSettings.darkMode ? 'dark' : 'light';
+        delete parsedSettings.darkMode;
       }
+      setSettings(parsedSettings);
     }
     setLoading(false);
   }, []);
@@ -91,15 +91,17 @@ export default function SettingsPage() {
       // Save to localStorage immediately on change for persistence
       localStorage.setItem('appSettings', JSON.stringify(newSettings));
       
-      if (key === 'darkMode') {
-        if (value) {
-          document.documentElement.classList.add('dark');
-          localStorage.setItem('theme', 'dark'); // Sync with global theme
-        } else {
-          document.documentElement.classList.remove('dark');
-          localStorage.setItem('theme', 'light'); // Sync with global theme
+      if (key === 'theme') {
+        // Remove all theme classes first
+        document.documentElement.classList.remove('dark', 'ocean');
+        // Add the appropriate theme class if not light
+        if (value !== 'light') {
+          document.documentElement.classList.add(value);
         }
+        // Save to theme in localStorage for global theme management
+        localStorage.setItem('theme', value);
       }
+      
       return newSettings;
     });
     setSaved(false); // Reset saved indicator
@@ -209,18 +211,34 @@ export default function SettingsPage() {
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-6">
-              <div className="flex items-center justify-between">
+              <div className="space-y-4">
                 <div className="space-y-0.5">
-                  <Label className="text-base">Dark Mode</Label>
-                  <p className="text-sm text-gray-500 dark:text-gray-400">
-                    Enable dark mode for the application.
-                  </p>
+                  <Label>Theme</Label>
+                  <p className="text-sm text-gray-500">Choose your preferred theme</p>
                 </div>
-                <Switch
-                  checked={settings.darkMode}
-                  onCheckedChange={(value) => handleSettingChange('darkMode', value)}
-                  aria-label="Toggle dark mode"
-                />
+                <div className="grid grid-cols-3 gap-2">
+                  <div 
+                    className={`p-4 rounded-lg cursor-pointer transition-colors ${settings.theme === 'light' ? 'border-2 border-blue-500 bg-blue-50 dark:bg-gray-800' : 'border border-gray-200 dark:border-gray-700'}`}
+                    onClick={() => handleSettingChange('theme', 'light')}
+                  >
+                    <div className="h-16 bg-white rounded mb-2 border border-gray-200"></div>
+                    <div className="text-center text-sm font-medium">Light</div>
+                  </div>
+                  <div 
+                    className={`p-4 rounded-lg cursor-pointer transition-colors ${settings.theme === 'dark' ? 'border-2 border-blue-500 bg-blue-50 dark:bg-gray-800' : 'border border-gray-200 dark:border-gray-700'}`}
+                    onClick={() => handleSettingChange('theme', 'dark')}
+                  >
+                    <div className="h-16 bg-gray-900 rounded mb-2"></div>
+                    <div className="text-center text-sm font-medium">Dark</div>
+                  </div>
+                  <div 
+                    className={`p-4 rounded-lg cursor-pointer transition-colors ${settings.theme === 'ocean' ? 'border-2 border-blue-500 bg-blue-50 dark:bg-gray-800' : 'border border-gray-200 dark:border-gray-700'}`}
+                    onClick={() => handleSettingChange('theme', 'ocean')}
+                  >
+                    <div className="h-16 bg-gradient-to-br from-blue-900 to-cyan-800 rounded mb-2"></div>
+                    <div className="text-center text-sm font-medium">Ocean</div>
+                  </div>
+                </div>
               </div>
               
               <Separator />

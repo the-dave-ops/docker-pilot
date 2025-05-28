@@ -1,6 +1,6 @@
 /* Global CSS Variables */
 :root {
-  --background: 278 35% 89%;  /* hsl(278, 35%, 89%) */
+  --background: 0 0% 90%;
   --foreground: 222.2 84% 4.9%;
   --card: 0 0% 100%;
   --card-foreground: 222.2 84% 4.9%;
@@ -42,6 +42,95 @@
   --border: 217.2 32.6% 17.5%;
   --input: 217.2 32.6% 17.5%;
   --ring: 224.3 76.3% 48%;
+}
+
+.ocean {
+  --background: 210 38% 15%;
+  --foreground: 193 100% 98%;
+  --card: 210 38% 18%;
+  --card-foreground: 193 100% 98%;
+  --popover: 210 38% 18%;
+  --popover-foreground: 193 100% 98%;
+  --primary: 187 100% 52%;
+  --primary-foreground: 210 38% 15%;
+  --secondary: 195 100% 45%;
+  --secondary-foreground: 193 100% 98%;
+  --muted: 210 38% 23%;
+  --muted-foreground: 193 100% 88%;
+  --accent: 195 100% 45%;
+  --accent-foreground: 193 100% 98%;
+  --destructive: 0 100% 60%;
+  --destructive-foreground: 193 100% 98%;
+  --border: 195 100% 45%;
+  --input: 195 100% 35%;
+  --ring: 187 100% 52%;
+  --radius: 0.5rem;
+  
+  --gradient-from: hsl(210, 38%, 15%);
+  --gradient-to: hsl(210, 60%, 10%);
+}
+
+.ocean body {
+  background: linear-gradient(
+    to bottom right,
+    var(--gradient-from),
+    var(--gradient-to)
+  );
+  color: hsl(193 100% 98%);
+  min-height: 100vh;
+}
+
+/* Enhance UI elements for ocean theme */
+.ocean .bg-background {
+  background: linear-gradient(
+    to bottom right,
+    var(--gradient-from),
+    var(--gradient-to)
+  );
+}
+
+.ocean .bg-card {
+  background-color: hsl(210 38% 18%);
+  border: 1px solid hsl(195 100% 35% / 0.3);
+  box-shadow: 0 4px 20px -5px rgba(0, 0, 0, 0.2);
+}
+
+.ocean .border {
+  border-color: hsl(195 100% 45% / 0.2);
+}
+
+.ocean .hover\:bg-accent:hover {
+  background-color: hsl(195 100% 45% / 0.8);
+}
+
+/* Enhance buttons */
+.ocean .bg-primary {
+  background-color: hsl(187 100% 52%);
+  color: hsl(210 38% 15%);
+  font-weight: 600;
+  transition: all 0.2s;
+}
+
+.ocean .bg-primary:hover {
+  background-color: hsl(187 100% 62%);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px -2px rgba(0, 0, 0, 0.2);
+}
+
+/* Enhance input fields */
+.ocean .bg-background input,
+.ocean .bg-background textarea,
+.ocean .bg-background select {
+  background-color: hsl(210 38% 20%);
+  border-color: hsl(195 100% 35% / 0.5);
+  color: hsl(193 100% 98%);
+}
+
+.ocean .bg-background input:focus,
+.ocean .bg-background textarea:focus,
+.ocean .bg-background select:focus {
+  border-color: hsl(195 100% 45%);
+  box-shadow: 0 0 0 2px hsl(195 100% 45% / 0.3);
 }
 
 .dark body {

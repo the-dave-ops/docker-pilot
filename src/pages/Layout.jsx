@@ -2,7 +2,13 @@
 
 import React, { useState, useEffect } from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
-import { createPageUrl } from "@/utils";
+// Helper function to create page URLs with consistent formatting
+const createPageUrl = (pageName) => {
+  if (!pageName) return '/';
+  // Convert camelCase to kebab-case and lowercase
+  const path = pageName.replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase();
+  return `/${path}`;
+};
 // No User entity from Base44 needed directly here for auth, using api service
 import * as api from "@/components/services/api"; // Import API service
 import { 
@@ -25,7 +31,7 @@ import { cn } from "@/lib/utils";
 export default function Layout({ children, currentPageName }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [currentUser, setCurrentUser] = useState(null);
-  const [darkMode, setDarkMode] = useState(false);
+  const [theme, setTheme] = useState('light'); // 'light', 'dark', or 'ocean'
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -47,31 +53,43 @@ export default function Layout({ children, currentPageName }) {
         }
       }
       
-      const savedTheme = localStorage.getItem('theme');
-      if (savedTheme === 'dark') {
-        setDarkMode(true);
-        document.documentElement.classList.add('dark');
-      } else {
-        setDarkMode(false); // Ensure it's explicitly false if not dark
-        document.documentElement.classList.remove('dark');
+      // Remove any existing theme classes first
+      document.documentElement.classList.remove('dark', 'ocean');
+      
+      // Get saved theme or default to light
+      const savedTheme = localStorage.getItem('theme') || 'light';
+      setTheme(savedTheme);
+      
+      // Apply the theme class if it's not light (light is default, no class needed)
+      if (savedTheme !== 'light') {
+        document.documentElement.classList.add(savedTheme);
       }
     };
 
     initializeAuthAndTheme();
   }, [navigate, location.pathname]);
 
-  const toggleDarkMode = () => {
-    const newTheme = !darkMode;
-    setDarkMode(newTheme);
-    if (newTheme) {
-      document.documentElement.classList.add('dark');
-      localStorage.setItem('theme', 'dark');
-    } else {
-      document.documentElement.classList.remove('dark');
-      localStorage.setItem('theme', 'light');
+  const toggleTheme = () => {
+    // Determine the next theme in the cycle
+    const themes = ['light', 'dark', 'ocean'];
+    const currentIndex = themes.indexOf(theme);
+    const nextIndex = (currentIndex + 1) % themes.length;
+    const nextTheme = themes[nextIndex];
+    
+    // Update state
+    setTheme(nextTheme);
+    
+    // Update DOM classes
+    document.documentElement.classList.remove('dark', 'ocean');
+    if (nextTheme !== 'light') {
+      document.documentElement.classList.add(nextTheme);
     }
-    // If user preferences for theme are stored in backend, update them here
-    // if (currentUser) { api.updateUserPreferences(currentUser.id, { theme: newTheme ? 'dark' : 'light' }); }
+    
+    // Save to localStorage
+    localStorage.setItem('theme', nextTheme);
+    
+    // If user preferences are stored in backend, update them here
+    // if (currentUser) { api.updateUserPreferences(currentUser.id, { theme: nextTheme }); }
   };
 
   const handleLogout = async () => {
@@ -88,30 +106,30 @@ export default function Layout({ children, currentPageName }) {
     }
   };
   
-  if (!currentUser && location.pathname !== createPageUrl("Home")) {
+  // Check if user is not authenticated and not on home/login page
+  if (!currentUser && location.pathname !== '/' && location.pathname !== '/home') {
     if (localStorage.getItem('authToken')) {
       // Still waiting for user data perhaps, or bad token state.
       return <div className="flex justify-center items-center h-screen">Loading user...</div>;
     } else {
-      return null; 
+      // Redirect to home/login page if not authenticated
+      navigate('/');
+      return null;
     }
   }
 
-  if (location.pathname === createPageUrl("Home") && !currentUser) {
-      return <div className={`h-screen overflow-hidden ${darkMode ? 'dark' : ''}`}>{children}</div>;
+  if ((location.pathname === "/" || location.pathname === "/home") && !currentUser) {
+      return <div className={`h-screen overflow-hidden ${theme === 'dark' || theme === 'ocean' ? 'dark' : ''}`}>{children}</div>;
   }
 
-  // If still no currentUser after checks and not on Home, something is wrong, show loader or redirect.
-  // This case should ideally be covered by the initial checks.
-  if (!currentUser && location.pathname !== createPageUrl("Home")) {
-    console.warn("Layout: No current user and not on Home page. This might indicate an issue.");
+  // If still no currentUser after checks and not on Home, redirect to home
+  if (!currentUser && location.pathname !== '/' && location.pathname !== '/home') {
+    console.warn("Layout: No current user and not on Home page. Redirecting to login...");
+    navigate('/');
     return (
-        <div className="flex flex-col items-center justify-center min-h-screen bg-gray-100 dark:bg-slate-900 p-4">
-            <p className="mb-4">Authenticating or an issue occurred...</p>
-            <Link to={createPageUrl("Home")}>
-                <Button>Go to Login</Button>
-            </Link>
-        </div>
+      <div className="flex flex-col items-center justify-center min-h-screen bg-gray-100 dark:bg-slate-900 p-4">
+        <p className="mb-4">Redirecting to login...</p>
+      </div>
     );
   }
 
@@ -120,8 +138,8 @@ export default function Layout({ children, currentPageName }) {
     {
       name: "Dashboard",
       icon: <MonitorPlay className="w-5 h-5" />,
-      path: createPageUrl("Dashboard"),
-      matchPath: ["", "Dashboard"]
+      path: "/dashboard",
+      matchPath: ["", "dashboard", "Dashboard"]
     },
     {
       name: 'App Catalog',
@@ -132,38 +150,38 @@ export default function Layout({ children, currentPageName }) {
     {
       name: "Virtual Machines",
       icon: <Server className="w-5 h-5" />,
-      path: createPageUrl("VirtualMachines"),
-      matchPath: ["VirtualMachines"]
+      path: "/virtual-machines",
+      matchPath: ["virtual-machines", "VirtualMachines"]
     },
     {
       name: "Projects",
       icon: <Layers className="w-5 h-5" />,
-      path: createPageUrl("Projects"),
-      matchPath: ["Projects"]
+      path: "/projects",
+      matchPath: ["projects", "Projects"]
     },
     {
       name: "Containers",
       icon: <Container className="w-5 h-5" />,
-      path: createPageUrl("Containers"),
-      matchPath: ["Containers"]
+      path: "/containers",
+      matchPath: ["containers", "Containers"]
     },
     {
       name: "Editor",
       icon: <FileCode className="w-5 h-5" />,
-      path: createPageUrl("Editor"),
-      matchPath: ["Editor"]
+      path: "/editor",
+      matchPath: ["editor", "Editor"]
     },
     {
       name: "Logs",
       icon: <Terminal className="w-5 h-5" />,
-      path: createPageUrl("Logs"),
-      matchPath: ["Logs"]
+      path: "/logs",
+      matchPath: ["logs", "Logs"]
     },
     {
       name: "Settings",
       icon: <Settings className="w-5 h-5" />,
-      path: createPageUrl("Settings"),
-      matchPath: ["Settings"]
+      path: "/settings",
+      matchPath: ["settings", "Settings"]
     }
   ];
 
@@ -174,12 +192,12 @@ export default function Layout({ children, currentPageName }) {
   };
 
   return (
-    <div className={`h-screen flex overflow-hidden ${darkMode ? 'dark' : ''}`}>
+    <div className={`h-screen flex overflow-hidden ${theme === 'dark' || theme === 'ocean' ? 'dark' : ''}`}>
 
       {/* Sidebar - Desktop */}
       <div className={cn(
         "hidden md:flex md:flex-shrink-0",
-        darkMode ? "bg-gray-900" : "bg-white" // Base44 uses bg-slate-800 for dark sidebar
+        theme === 'dark' || theme === 'ocean' ? "bg-gray-900" : "bg-white" // Base44 uses bg-slate-800 for dark sidebar
       )}>
         <div className="flex flex-col w-64">
           <div className="flex flex-col flex-grow pt-5 overflow-y-auto border-r border-gray-200 dark:border-gray-700">
@@ -233,11 +251,29 @@ export default function Layout({ children, currentPageName }) {
                   </div>
                 </div>
                 <div className="flex">
-                  <Button variant="ghost" size="icon" onClick={toggleDarkMode} title={darkMode ? "Switch to Light Mode" : "Switch to Dark Mode"}>
-                    {darkMode ? (
+                  <Button variant="ghost" size="icon" onClick={toggleTheme} title={`Switch to ${theme === 'light' ? 'dark' : theme === 'dark' ? 'ocean' : 'light'} mode`}>
+                    {theme === 'light' ? (
+                      <Moon className="h-5 w-5 text-gray-500" />
+                    ) : theme === 'dark' ? (
                       <Sun className="h-5 w-5 text-gray-300" />
                     ) : (
-                      <Moon className="h-5 w-5 text-gray-500" />
+                      // Ocean theme icon
+                      <svg 
+                        xmlns="http://www.w3.org/2000/svg" 
+                        width="20" 
+                        height="20" 
+                        viewBox="0 0 24 24" 
+                        fill="none" 
+                        stroke="currentColor" 
+                        strokeWidth="2" 
+                        strokeLinecap="round" 
+                        strokeLinejoin="round"
+                        className="h-5 w-5 text-cyan-400"
+                      >
+                        <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" />
+                        <path d="M3.29 7 12 12l8.71-5" />
+                        <path d="M12 22.08V12" />
+                      </svg>
                     )}
                   </Button>
                   <Button variant="ghost" size="icon" onClick={handleLogout} title="Logout">
@@ -263,7 +299,7 @@ export default function Layout({ children, currentPageName }) {
         className={cn(
           "fixed inset-y-0 left-0 flex flex-col z-40 w-72 transition-transform duration-300 ease-in-out md:hidden",
           sidebarOpen ? "translate-x-0" : "-translate-x-full",
-          darkMode ? "bg-gray-900" : "bg-slate-800" // Slight adjustment for mobile dark
+          theme === 'dark' || theme === 'ocean' ? "bg-gray-900" : "bg-white"
         )}
       >
         <div className="flex items-center justify-between h-16 px-4 border-b border-gray-200 dark:border-gray-700">
@@ -307,12 +343,12 @@ export default function Layout({ children, currentPageName }) {
           </nav>
         </div>
         <div className="flex-shrink-0 p-4 border-t border-gray-200 dark:border-gray-700">
-          <div className="flex items-center justify-between mb-2">
-            <div className="flex items-center">
-               <div className={`w-8 h-8 rounded-full ${currentUser?.role === 'admin' ? 'bg-red-500' : 'bg-blue-500'} flex items-center justify-center text-white font-semibold`}>
+          <div className="flex items-center justify-between">
+            <div className="flex items-center space-x-3">
+              <div className={`w-8 h-8 rounded-full ${currentUser?.role === 'admin' ? 'bg-red-500' : 'bg-blue-500'} flex items-center justify-center text-white font-semibold`}>
                 {currentUser?.fullName?.charAt(0)?.toUpperCase() || currentUser?.email?.charAt(0)?.toUpperCase() || 'U'}
               </div>
-              <div className="ml-3">
+              <div>
                 <p className="text-sm font-medium text-gray-700 dark:text-gray-300">
                   {currentUser?.fullName || currentUser?.email || 'User'}
                 </p>
@@ -325,21 +361,49 @@ export default function Layout({ children, currentPageName }) {
                 )}
               </div>
             </div>
-            <Button variant="ghost" size="icon" onClick={toggleDarkMode} title={darkMode ? "Switch to Light Mode" : "Switch to Dark Mode"}>
-                {darkMode ? (
-                  <Sun className="h-5 w-5 text-gray-300" />
+            <div className="flex items-center space-x-2">
+              <button
+                onClick={toggleTheme}
+                className="p-2 rounded-full hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors relative"
+                aria-label={`Switch theme (current: ${theme})`}
+                title={`Current theme: ${theme}`}
+              >
+                {theme === 'light' ? (
+                  <Sun className="h-5 w-5" />
+                ) : theme === 'dark' ? (
+                  <Moon className="h-5 w-5" />
                 ) : (
-                  <Moon className="h-5 w-5 text-gray-500" />
+                  <svg 
+                    xmlns="http://www.w3.org/2000/svg" 
+                    width="20" 
+                    height="20" 
+                    viewBox="0 0 24 24" 
+                    fill="none" 
+                    stroke="currentColor" 
+                    strokeWidth="2" 
+                    strokeLinecap="round" 
+                    strokeLinejoin="round"
+                    className="h-5 w-5 text-cyan-400"
+                  >
+                    <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" />
+                    <path d="M3.29 7 12 12l8.71-5" />
+                    <path d="M12 22.08V12" />
+                  </svg>
                 )}
-            </Button>
+                <span className="absolute -top-1 -right-1 text-[10px] bg-blue-500 text-white rounded-full h-4 w-4 flex items-center justify-center">
+                  {theme === 'light' ? 'L' : theme === 'dark' ? 'D' : 'O'}
+                </span>
+              </button>
+              <Button 
+                variant="outline" 
+                size="sm"
+                className="flex items-center"
+                onClick={handleLogout}
+              >
+                <LogOut className="h-4 w-4 mr-1" /> Logout
+              </Button>
+            </div>
           </div>
-           <Button 
-            variant="outline" 
-            className="w-full" 
-            onClick={handleLogout}
-          >
-            <LogOut className="h-4 w-4 mr-2" /> Logout
-          </Button>
         </div>
       </div>
 

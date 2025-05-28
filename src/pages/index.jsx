@@ -63,29 +63,29 @@ function PagesContent() {
     
     return (
         <Layout currentPageName={currentPage}>
-            <Routes>            
-                
-                    <Route path="/" element={<Dashboard />} />
-                
-                
-                <Route path="/Dashboard" element={<Dashboard />} />
-                
-                <Route path="/VirtualMachines" element={<VirtualMachines />} />
-                
-                <Route path="/Projects" element={<Projects />} />
-                
-                <Route path="/Containers" element={<Containers />} />
-                
-                <Route path="/Editor" element={<Editor />} />
-                
-                <Route path="/Logs" element={<Logs />} />
-                
-                <Route path="/Settings" element={<Settings />} />
-                
-                <Route path="/Home" element={<Home />} />
-                
-                <Route path="/Deployment" element={<Deployment />} />
+            <Routes>
+                <Route path="/" element={<Dashboard />} />
+                <Route path="/home" element={<Home />} />
+                <Route path="/dashboard" element={<Dashboard />} />
+                <Route path="/virtual-machines" element={<VirtualMachines />} />
+                <Route path="/projects" element={<Projects />} />
+                <Route path="/containers" element={<Containers />} />
+                <Route path="/editor" element={<Editor />} />
+                <Route path="/logs" element={<Logs />} />
+                <Route path="/settings" element={<Settings />} />
+                <Route path="/deployment" element={<Deployment />} />
                 <Route path="/catalog" element={<AppCatalog />} />
+                
+                {/* Handle case-sensitive routes with redirects */}
+                <Route path="/Dashboard" element={<Dashboard />} />
+                <Route path="/VirtualMachines" element={<VirtualMachines />} />
+                <Route path="/Projects" element={<Projects />} />
+                <Route path="/Containers" element={<Containers />} />
+                <Route path="/Editor" element={<Editor />} />
+                <Route path="/Logs" element={<Logs />} />
+                <Route path="/Settings" element={<Settings />} />
+                <Route path="/Home" element={<Home />} />
+                <Route path="/Deployment" element={<Deployment />} />
             </Routes>
         </Layout>
     );

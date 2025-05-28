@@ -248,65 +248,60 @@ export default function AppCatalogCard({ app }) {
   };
 
   return (
-    <div style={{ width: '240px', border: '1px solid #ddd', borderRadius: '8px', padding: '16px', textAlign: 'center', background: '#fff', position: 'relative' }}>
+    <div className="w-[240px] border border-gray-200 dark:border-gray-700 rounded-lg p-4 text-center bg-white dark:bg-gray-800 relative">
       <img 
         src="/opensource_logo_icon.webp" 
         alt={app.name} 
-        style={{ 
-          width: '80px', 
-          height: '80px', 
-          objectFit: 'contain', 
-          marginBottom: '12px',
-          borderRadius: '8px'
-        }} 
+        className="w-20 h-20 object-contain mb-3 rounded-lg mx-auto"
       />
-      <h2 style={{ fontSize: '18px', margin: '8px 0' }}>{app.name}</h2>
-      {/* Future: Add description */}
+      <h2 className="text-lg font-medium text-gray-900 dark:text-white my-2">{app.name}</h2>
       <button
-        style={{ marginTop: '12px', padding: '8px 16px', borderRadius: '4px', background: '#2563eb', color: '#fff', border: 'none', cursor: 'pointer' }}
+        className="mt-3 px-4 py-2 rounded-md bg-blue-600 text-white hover:bg-blue-700 transition-colors cursor-pointer"
         onClick={() => setShowModal(true)}
       >
         Deploy
       </button>
       {showModal && (
-        <div style={{ position: 'fixed', top: 0, left: 0, width: '100vw', height: '100vh', background: 'rgba(0,0,0,0.3)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-          <div style={{ background: '#fff', borderRadius: '8px', padding: '24px', width: '80%', maxWidth: '800px', maxHeight: '90vh', overflowY: 'auto', boxShadow: '0 4px 24px rgba(0,0,0,0.15)' }}>
-            <h3 style={{ marginBottom: '16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <span>Add Docker Compose Project: {app.name}</span>
-              <button onClick={() => setShowModal(false)} style={{ background: 'none', border: 'none', fontSize: '1.5rem', cursor: 'pointer' }}>&times;</button>
-            </h3>
+        <div className="fixed inset-0 bg-black bg-opacity-30 z-50 flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-gray-800 rounded-lg p-6 w-full max-w-4xl max-h-[90vh] overflow-y-auto shadow-xl">
+            <div className="flex justify-between items-center mb-6">
+              <h3 className="text-xl font-semibold text-gray-900 dark:text-white">
+                Add Docker Compose Project: {app.name}
+              </h3>
+              <button 
+                onClick={() => setShowModal(false)} 
+                className="text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200 text-2xl"
+              >
+                &times;
+              </button>
+            </div>
             
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px', marginBottom: '20px' }}>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
               <div>
-                <label style={{ display: 'block', marginBottom: '8px', fontWeight: '500' }}>
+                <label className="block mb-2 text-sm font-medium text-gray-700 dark:text-gray-300">
                   Project Name
                   <input 
+                    type="text"
                     value={projectName} 
-                    onChange={e => setProjectName(e.target.value)} 
-                    style={{ width: '100%', padding: '8px 12px', border: '1px solid #ddd', borderRadius: '4px', marginTop: '4px' }} 
+                    onChange={e => setProjectName(e.target.value)}
+                    className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-white dark:placeholder-gray-400"
+                    placeholder="Enter project name"
                   />
                 </label>
                 
-                <label style={{ display: 'block', marginTop: '16px', marginBottom: '8px', fontWeight: '500' }}>
+                <label className="block mt-4 mb-2 text-sm font-medium text-gray-700 dark:text-gray-300">
                   Virtual Machine (must be Online)
                   {loadingVms ? (
-                    <div style={{ padding: '8px', textAlign: 'center', backgroundColor: '#f9f9f9', borderRadius: '4px', marginTop: '4px' }}>
+                    <div className="mt-1 p-2 text-center bg-gray-100 dark:bg-gray-700 rounded-md text-gray-600 dark:text-gray-300">
                       Loading VMs...
                     </div>
                   ) : vms.length > 0 ? (
                     <select
                       value={vmName}
                       onChange={e => setVmName(e.target.value)}
-                      style={{ 
-                        width: '100%', 
-                        padding: '8px 12px', 
-                        border: '1px solid #ddd', 
-                        borderRadius: '4px', 
-                        marginTop: '4px',
-                        backgroundColor: '#fff'
-                      }}
+                      className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-white"
                     >
-                      <option value="" disabled>Select a VM</option>
+                      <option value="">Select a VM</option>
                       {vms.map(vm => (
                         <option key={vm.id} value={vm.name}>
                           {vm.name} ({vm.host})
@@ -314,84 +309,92 @@ export default function AppCatalogCard({ app }) {
                       ))}
                     </select>
                   ) : (
-                    <div style={{ padding: '8px', color: '#e11d48', backgroundColor: '#fee2e2', borderRadius: '4px', marginTop: '4px', fontSize: '0.9rem' }}>
+                    <div className="mt-1 p-2 text-sm text-red-700 bg-red-100 dark:bg-red-900/30 dark:text-red-200 rounded-md">
                       No online VMs available. Please create or start a VM first.
                     </div>
                   )}
                 </label>
                 
-                <label style={{ display: 'block', marginTop: 16, marginBottom: 8, fontWeight: 500 }}>
+                <label className="block mt-4 mb-2 text-sm font-medium text-gray-700 dark:text-gray-300">
                   Project Path on VM
                   <input 
+                    type="text"
                     value={`~/docker-hub-projects/${projectName.replace(/[^a-zA-Z0-9_-]/g, '_')}`} 
                     readOnly 
-                    style={{ width: '100%', padding: '8px 12px', border: '1px solid #ddd', borderRadius: '4px', marginTop: '4px', backgroundColor: '#f9f9f9' }} 
+                    className="mt-1 block w-full rounded-md border-gray-300 shadow-sm bg-gray-100 dark:bg-gray-700 dark:border-gray-600 dark:text-gray-300 cursor-not-allowed"
                   />
                 </label>
-                <p style={{ fontSize: '0.8rem', color: '#666', marginTop: '4px' }}>Absolute path to the directory where docker-compose.yml will be placed on the VM.</p>
+                <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                  Absolute path to the directory where docker-compose.yml will be placed on the VM.
+                </p>
               </div>
               
               <div>
-                <label style={{ display: 'block', marginBottom: '8px', fontWeight: '500' }}>
+                <label className="block mb-2 text-sm font-medium text-gray-700 dark:text-gray-300">
                   Docker Compose File Content
-                  <div style={{ position: 'relative' }}>
+                  <div className="relative mt-1">
                     {isLoading && (
-                      <div style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(255,255,255,0.7)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 5 }}>
-                        Loading...
+                      <div className="absolute inset-0 bg-white/70 dark:bg-gray-800/70 flex items-center justify-center z-10 rounded-md">
+                        <span className="text-gray-600 dark:text-gray-300">Loading...</span>
                       </div>
                     )}
                     <textarea 
                       value={composeContent} 
                       readOnly
-                      style={{ 
-                        width: '100%', 
-                        height: '200px', 
-                        padding: '8px 12px', 
-                        border: '1px solid #ddd', 
-                        borderRadius: '4px', 
-                        marginTop: '4px',
-                        fontFamily: 'monospace',
-                        fontSize: '0.85rem',
-                        backgroundColor: '#f9f9f9'
-                      }} 
+                      className="block w-full h-48 font-mono text-sm rounded-md border-gray-300 shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-gray-200"
                     />
                   </div>
                 </label>
               </div>
             </div>
             
-            {error && <div style={{ color: 'red', marginTop: '10px', padding: '10px', background: '#fff1f0', borderRadius: '4px' }}>{error}</div>}
+            {error && (
+              <div className="mb-4 p-3 text-red-700 bg-red-100 dark:bg-red-900/30 dark:text-red-200 rounded-md">
+                {error}
+              </div>
+            )}
             
-            <div style={{ marginTop: '18px', display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
+            <div className="flex justify-end space-x-3 mt-6">
               <button 
-                onClick={() => setShowModal(false)} 
-                style={{ padding: '8px 16px', borderRadius: '4px', background: '#eee', border: 'none', cursor: 'pointer' }} 
+                type="button"
+                onClick={() => setShowModal(false)}
+                className="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-md shadow-sm hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:text-gray-200 dark:hover:bg-gray-600"
                 disabled={isSubmitting}
               >
                 Cancel
               </button>
               <button 
-                onClick={handleDeploy} 
-                style={{ 
-                  padding: '8px 16px', 
-                  borderRadius: 4, 
-                  background: '#2563eb', 
-                  color: '#fff', 
-                  border: 'none',
-                  cursor: isSubmitting || !projectName || !vmName ? 'not-allowed' : 'pointer',
-                  opacity: isSubmitting || !projectName || !vmName ? 0.7 : 1
-                }} 
+                type="button"
+                onClick={handleDeploy}
+                className={`px-4 py-2 text-sm font-medium text-white bg-blue-600 border border-transparent rounded-md shadow-sm hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 ${
+                  isSubmitting || !projectName || !vmName 
+                    ? 'opacity-70 cursor-not-allowed' 
+                    : ''
+                }`}
                 disabled={isSubmitting || !projectName || !vmName}
               >
-                {isSubmitting ? 'Deploying...' : 'Add Project'}
+                {isSubmitting ? (
+                  <span className="flex items-center">
+                    <svg className="animate-spin -ml-1 mr-2 h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                    </svg>
+                    Deploying...
+                  </span>
+                ) : 'Add Project'}
               </button>
             </div>
           </div>
         </div>
       )}
       {success && (
-        <div style={{ position: 'fixed', top: '16px', right: '16px', background: '#22c55e', color: '#fff', padding: '12px 24px', borderRadius: '6px', zIndex: 1100 }}>
-          Deployment started successfully!
+        <div className="fixed top-4 right-4 z-50 px-6 py-3 text-sm font-medium text-white bg-green-500 dark:bg-green-600 rounded-lg shadow-lg">
+          <div className="flex items-center">
+            <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+            </svg>
+            Deployment started successfully!
+          </div>
         </div>
       )}
     </div>
