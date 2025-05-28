@@ -249,7 +249,17 @@ export default function AppCatalogCard({ app }) {
 
   return (
     <div style={{ width: '240px', border: '1px solid #ddd', borderRadius: '8px', padding: '16px', textAlign: 'center', background: '#fff', position: 'relative' }}>
-      <img src={app.logo} alt={app.name} style={{ width: '80px', height: '80px', objectFit: 'contain', marginBottom: '12px' }} />
+      <img 
+        src="/opensource_logo_icon.webp" 
+        alt={app.name} 
+        style={{ 
+          width: '80px', 
+          height: '80px', 
+          objectFit: 'contain', 
+          marginBottom: '12px',
+          borderRadius: '8px'
+        }} 
+      />
       <h2 style={{ fontSize: '18px', margin: '8px 0' }}>{app.name}</h2>
       {/* Future: Add description */}
       <button
@@ -313,7 +323,7 @@ export default function AppCatalogCard({ app }) {
                 <label style={{ display: 'block', marginTop: 16, marginBottom: 8, fontWeight: 500 }}>
                   Project Path on VM
                   <input 
-                    value={`/opt/docker-projects/${projectName.replace(/[^a-zA-Z0-9_-]/g, '_')}`} 
+                    value={`~/docker-hub-projects/${projectName.replace(/[^a-zA-Z0-9_-]/g, '_')}`} 
                     readOnly 
                     style={{ width: '100%', padding: '8px 12px', border: '1px solid #ddd', borderRadius: '4px', marginTop: '4px', backgroundColor: '#f9f9f9' }} 
                   />

@@ -14,8 +14,8 @@ export const deployBitnamiComposeOnVM = async ({ appName, projectName, vmName, c
     if (!dockerInstallResult.success) {
       return dockerInstallResult;
     }
-    // Create a new project in DB
-    const projectPath = `${projectName.replace(/[^a-zA-Z0-9_-]/g, '_')}`;
+    // Create a new project in DB with path under ~/docker-hub-projects
+    const projectPath = `docker-hub-projects/${projectName.replace(/[^a-zA-Z0-9_-]/g, '_')}`;
     let project = await DockerProject.findOne({ where: { name: projectName, vmId: vm.id } });
     if (!project) {
       project = await DockerProject.create({
@@ -29,18 +29,18 @@ export const deployBitnamiComposeOnVM = async ({ appName, projectName, vmName, c
       // Update compose file if project exists
       await project.update({ composeFile: composeYAML });
     }
-    // Create directory on VM
-    await executeSSHCommand(vm, `mkdir -p ${projectPath}`);
-    // Write compose YAML to VM
-    const writeComposeCmd = `cat > ${projectPath}/docker-compose.yml << 'EOL'
+    // Create directory on VM under the home directory
+    await executeSSHCommand(vm, `mkdir -p ~/${projectPath}`);
+    // Write compose YAML to VM in the project directory
+    const writeComposeCmd = `cat > ~/${projectPath}/docker-compose.yml << 'EOL'
 ${composeYAML}
 EOL`;
     await executeSSHCommand(vm, writeComposeCmd);
-    // Deploy with Docker Compose
-    let deployResult = await executeSSHCommand(vm, `cd ${projectPath} && docker-compose up -d`);
+    // Deploy with Docker Compose from the home directory
+    let deployResult = await executeSSHCommand(vm, `cd ~/${projectPath} && docker-compose up -d`);
     if (deployResult.code !== 0) {
       // Try with docker compose plugin
-      deployResult = await executeSSHCommand(vm, `cd ${projectPath} && docker compose up -d`);
+      deployResult = await executeSSHCommand(vm, `cd ~/${projectPath} && docker compose up -d`);
     }
     if (deployResult.code !== 0) {
       return { success: false, message: `Failed to deploy: ${deployResult.stderr}` };
@@ -73,18 +73,28 @@ export const deployProject = async (project, vm = null, additionalFiles = []) =>
     const fixPermissionsCmd = 'sudo usermod -aG docker $USER || true';
     await executeSSHCommand(vm, fixPermissionsCmd);
     
+    // Ensure the base docker-hub-projects directory exists
+    await executeSSHCommand(vm, 'mkdir -p ~/docker-hub-projects');
+    
+    // Update project path to be under ~/docker-hub-projects if it's not already
+    let projectPath = project.path;
+    if (!projectPath.startsWith('docker-hub-projects/')) {
+      projectPath = `docker-hub-projects/${projectPath.replace(/^\/+|\/+$/g, '')}`;
+      await project.update({ path: projectPath });
+    }
+    
     // Check if project directory exists
-    const checkDirCmd = `if [ -d "${project.path}" ]; then echo "exists"; else echo "not_exists"; fi`;
+    const checkDirCmd = `if [ -d ~/"${projectPath}" ]; then echo "exists"; else echo "not_exists"; fi`;
     const dirCheck = await executeSSHCommand(vm, checkDirCmd);
     
     if (dirCheck.stdout.trim() === 'not_exists') {
-      // Create the directory
-      await executeSSHCommand(vm, `mkdir -p ${project.path}`);
+      // Create the directory under home
+      await executeSSHCommand(vm, `mkdir -p ~/"${projectPath}"`);
     }
     
-    // If project has a compose file, write it to the VM
+    // If project has a compose file, write it to the VM in the project directory
     if (project.composeFile) {
-      const writeComposeCmd = `cat > ${project.path}/docker-compose.yml << 'EOL'
+      const writeComposeCmd = `cat > ~/"${projectPath}"/docker-compose.yml << 'EOL'
 ${project.composeFile}
 EOL`;
       await executeSSHCommand(vm, writeComposeCmd);
@@ -93,7 +103,7 @@ EOL`;
     // Write any additional files
     for (const file of additionalFiles) {
       if (file.content && file.path) {
-        const writeFileCmd = `cat > ${project.path}/${file.path} << 'EOL'
+        const writeFileCmd = `cat > ~/"${projectPath}"/${file.path} << 'EOL'
 ${file.content}
 EOL`;
         await executeSSHCommand(vm, writeFileCmd);
@@ -106,7 +116,7 @@ EOL`;
     let deployed = false;
     
     // Method 1: Try with docker-compose command
-    const deployCmd1 = `cd ${project.path} && docker-compose up -d`;
+    const deployCmd1 = `cd ~/"${projectPath}" && docker-compose up -d`;
     console.log(`Attempting to deploy with docker-compose command: ${deployCmd1}`);
     deployResult = await executeSSHCommand(vm, deployCmd1);
     
@@ -117,7 +127,7 @@ EOL`;
       console.log(`docker-compose command failed, trying docker compose plugin...`);
       
       // Method 2: Try with docker compose plugin command
-      const deployCmd2 = `cd ${project.path} && docker compose up -d`;
+      const deployCmd2 = `cd ~/"${projectPath}" && docker compose up -d`;
       console.log(`Attempting to deploy with docker compose plugin: ${deployCmd2}`);
       deployResult = await executeSSHCommand(vm, deployCmd2);
       
@@ -156,14 +166,21 @@ export const stopProject = async (project) => {
   try {
     const vm = project.virtualMachine;
     
+    // Ensure project path is under docker-hub-projects
+    let projectPath = project.path;
+    if (!projectPath.startsWith('docker-hub-projects/')) {
+      projectPath = `docker-hub-projects/${projectPath.replace(/^\/+|\/+$/g, '')}`;
+      await project.update({ path: projectPath });
+    }
+    
     // Check if project directory exists
-    const checkDirCmd = `if [ -d "${project.path}" ]; then echo "exists"; else echo "not_exists"; fi`;
+    const checkDirCmd = `if [ -d ~/"${projectPath}" ]; then echo "exists"; else echo "not_exists"; fi`;
     const dirCheck = await executeSSHCommand(vm, checkDirCmd);
     
     if (dirCheck.stdout.trim() === 'not_exists') {
       return {
         success: false,
-        message: `Project directory ${project.path} does not exist`
+        message: `Project directory ~/${projectPath} does not exist`
       };
     }
     
@@ -172,7 +189,7 @@ export const stopProject = async (project) => {
     let stopped = false;
     
     // Method 1: Try with docker-compose command
-    const stopCmd1 = `cd ${project.path} && docker-compose down`;
+    const stopCmd1 = `cd ~/"${projectPath}" && docker-compose down`;
     console.log(`Attempting to stop with docker-compose command: ${stopCmd1}`);
     stopResult = await executeSSHCommand(vm, stopCmd1);
     
@@ -183,7 +200,7 @@ export const stopProject = async (project) => {
       console.log(`docker-compose command failed, trying docker compose plugin...`);
       
       // Method 2: Try with docker compose plugin command
-      const stopCmd2 = `cd ${project.path} && docker compose down`;
+      const stopCmd2 = `cd ~/"${projectPath}" && docker compose down`;
       console.log(`Attempting to stop with docker compose plugin: ${stopCmd2}`);
       stopResult = await executeSSHCommand(vm, stopCmd2);
       
