@@ -114,6 +114,34 @@ export default function LogsPage() {
     }
   };
 
+  // Function to parse and color code log lines
+  const colorizeLogs = (content) => {
+    if (!content) return [];
+    
+    return String(content).split('\n').map((line, i) => {
+      if (!line.trim()) return <div key={i} className="h-4"></div>;
+      
+      // Error patterns (red)
+      if (line.match(/error|exception|failed|failure|fatal|critical|severe|uncaught|unhandled|denied|rejected|timeout|not found|missing|not available|unavailable|unauthorized|forbidden|refused|crash|shutdown|abort|terminate|panic|stack trace|traceback|segfault|oom|out of memory|disk full|no space|eacces|eexist|enoent|eperm|econnrefused|eaddrinuse|eaddrinuse|econnreset|ehostunreach|enetunreach|etimedout|eagain|eintr|eio|enomem|enospc|enotempty|enotsup|enotdir|eisdir|einval|erange|emfile|enfile|enodata|enoprotoopt|enotconn|enotsock|enotty|enxio|eopnotsupp|epipe|espipe|esrch|estale|etoomanyrefs|ewouldblock|exdev|ealready|e2big|edeadlk|edeadlock|edom|efault|efbig/gi)) {
+        return <div key={i} className="text-red-400 font-mono text-sm">{line}</div>;
+      }
+      // Warning patterns (yellow)
+      else if (line.match(/warn|warning|deprecated|deprecation|depreciated|depreciation|experimental|experiment|beta|alpha|preview|todo|fixme|xxx|hack|kludge|temporary|temp|workaround|performance|slow|bottleneck|optimize|optimization|inefficient|inefficiency|memory leak|leak|leaking|leaked|leaks|high cpu|high memory|high usage|high load|high latency/gi)) {
+        return <div key={i} className="text-yellow-400 font-mono text-sm">{line}</div>;
+      }
+      // Success/Info patterns (green/blue)
+      else if (line.match(/success|successful|completed|done|finished|ready|listening|started|connected|accepted|ok|200|201|202|204|2[0-9]{2}/)) {
+        return <div key={i} className="text-green-400 font-mono text-sm">{line}</div>;
+      }
+      // HTTP/URL patterns (blue)
+      else if (line.match(/http|https|www\.|\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b|:\d{2,5}|GET|POST|PUT|DELETE|PATCH|HEAD|OPTIONS|TRACE|CONNECT/)) {
+        return <div key={i} className="text-blue-400 font-mono text-sm">{line}</div>;
+      }
+      // Default (light gray)
+      return <div key={i} className="text-gray-300 font-mono text-sm">{line}</div>;
+    });
+  };
+
   const filterLogs = (logContent, term) => {
     try {
       // Ensure logContent is a string
@@ -414,18 +442,20 @@ export default function LogsPage() {
                     </div>
                     
                     {/* Logs Display */}
-                    <pre className="bg-black text-green-400 p-4 rounded-b-md text-sm font-mono whitespace-pre-wrap overflow-y-auto flex-1 max-h-[calc(100vh-300px)]">
+                    <div className="relative h-[500px] overflow-y-auto bg-black p-4 rounded-b-md font-mono text-sm whitespace-pre-wrap overflow-x-auto">
                       {loadingLogs ? (
-                        <div className="flex justify-center items-center h-full">
-                          <Loader2 className="w-6 h-6 animate-spin text-gray-500" />
+                        <div className="flex items-center justify-center h-full">
+                          <Loader2 className="h-8 w-8 animate-spin text-blue-500" />
                         </div>
                       ) : filteredLogs ? (
-                        filteredLogs
+                        <div className="whitespace-pre-wrap break-all">
+                          {colorizeLogs(filteredLogs)}
+                        </div>
                       ) : (
-                        <span className="text-gray-600">No logs available or an error occurred.</span>
+                        <div className="text-gray-500">No logs available</div>
                       )}
                       <div ref={logsEndRef} />
-                    </pre>
+                    </div>
                   </div>
                 </CardContent>
               </TabsContent>

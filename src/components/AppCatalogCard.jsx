@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import * as api from '@/components/services/api';
+import { Button } from '@/components/ui/button';
 
 export default function AppCatalogCard({ app }) {
   const [showModal, setShowModal] = useState(false);
@@ -248,19 +249,37 @@ export default function AppCatalogCard({ app }) {
   };
 
   return (
-    <div className="w-[240px] border border-gray-200 dark:border-gray-700 rounded-lg p-4 text-center bg-white dark:bg-gray-800 relative">
-      <img 
-        src="/opensource_logo_icon.webp" 
-        alt={app.name} 
-        className="w-20 h-20 object-contain mb-3 rounded-lg mx-auto"
-      />
-      <h2 className="text-lg font-medium text-gray-900 dark:text-white my-2">{app.name}</h2>
-      <button
-        className="mt-3 px-4 py-2 rounded-md bg-blue-600 text-white hover:bg-blue-700 transition-colors cursor-pointer"
-        onClick={() => setShowModal(true)}
-      >
-        Deploy
-      </button>
+    <div className="group h-full flex flex-col border border-gray-200 dark:border-gray-700 rounded-xl overflow-hidden bg-white dark:bg-gray-800 shadow-sm hover:shadow-md transition-all duration-200">
+      <div className="p-5 pb-3 flex flex-col items-center">
+        <div className="w-20 h-20 flex items-center justify-center mb-4 rounded-lg bg-gray-50 dark:bg-gray-700 group-hover:bg-gray-100 dark:group-hover:bg-gray-600 transition-colors">
+          <img 
+            src={app.icon || "/opensource_logo_icon.webp"} 
+            alt={app.name}
+            className="w-12 h-12 object-contain"
+            onError={(e) => {
+              e.target.onerror = null;
+              e.target.src = "/opensource_logo_icon.webp";
+            }}
+          />
+        </div>
+        <h2 className="text-lg font-semibold text-gray-900 dark:text-white text-center line-clamp-1">
+          {app.name}
+        </h2>
+        {app.version && (
+          <span className="mt-1 px-2 py-0.5 text-xs font-medium bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300 rounded-full">
+            v{app.version}
+          </span>
+        )}
+      </div>
+      
+      <div className="p-4 pt-0 mt-auto">
+        <Button 
+          className="w-full group-hover:bg-blue-600 group-hover:shadow-lg transition-all"
+          onClick={() => setShowModal(true)}
+        >
+          <span className="group-hover:scale-105 transition-transform">Deploy</span>
+        </Button>
+      </div>
       {showModal && (
         <div className="fixed inset-0 bg-black bg-opacity-30 z-50 flex items-center justify-center p-4">
           <div className="bg-white dark:bg-gray-800 rounded-lg p-6 w-full max-w-4xl max-h-[90vh] overflow-y-auto shadow-xl">
