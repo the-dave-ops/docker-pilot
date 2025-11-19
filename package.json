@@ -1,8 +1,33 @@
 {
-  "name": "base44-app",
-  "private": true,
-  "version": "0.0.0",
+  "name": "docker-pilot",
+  "version": "0.1.0",
+  "description": "A comprehensive dashboard for managing Docker Compose projects across multiple VMs via SSH. Centralized control for your distributed Docker infrastructure.",
+  "author": "",
+  "license": "SEE LICENSE IN LICENSE",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/yourusername/docker-pilot.git"
+  },
+  "bugs": {
+    "url": "https://github.com/yourusername/docker-pilot/issues"
+  },
+  "homepage": "https://github.com/yourusername/docker-pilot#readme",
+  "keywords": [
+    "docker",
+    "docker-compose",
+    "ssh",
+    "vm-management",
+    "container-management",
+    "dashboard",
+    "devops",
+    "infrastructure",
+    "remote-management"
+  ],
   "type": "module",
+  "engines": {
+    "node": ">=18.0.0",
+    "npm": ">=9.0.0"
+  },
   "scripts": {
     "dev": "vite",
     "build": "vite build",
