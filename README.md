@@ -1,10 +1,12 @@
 # Docker Pilot
 
-[![CI](https://github.com/the-dave-ops/docker-pilot/actions/workflows/ci.yml/badge.svg)](https://github.com/the-dave-ops/docker-pilot/actions/workflows/ci.yml)
-[![License: Non-Commercial](https://img.shields.io/badge/License-Non--Commercial-blue.svg)](LICENSE)
-[![Node Version](https://img.shields.io/badge/node-%3E%3D18.0.0-brightgreen)](https://nodejs.org/)
-[![Development Status](https://img.shields.io/badge/status-alpha-orange)](https://github.com/the-dave-ops/docker-pilot)
-[![Security Policy](https://img.shields.io/badge/security-policy-blueviolet)](./SECURITY.md)
+<p align="center">
+  <a href="https://github.com/the-dave-ops/docker-pilot/actions/workflows/ci.yml"><img src="https://github.com/the-dave-ops/docker-pilot/actions/workflows/ci.yml/badge.svg" alt="CI Status" /></a>
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/license-Non--Commercial-blue.svg" alt="Non-Commercial License" /></a>
+  <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/node-%3E%3D18.0.0-brightgreen.svg" alt="Node.js Version" /></a>
+  <a href="https://github.com/the-dave-ops/docker-pilot"><img src="https://img.shields.io/badge/status-alpha-orange.svg" alt="Development Status" /></a>
+  <a href="./SECURITY.md"><img src="https://img.shields.io/badge/security-policy-blueviolet.svg" alt="Security Policy" /></a>
+</p>
 
 > ⚠️ **Development Status**: This project is currently in **alpha/development** stage. Some features may not work as expected and breaking changes may occur. Use in production at your own risk.
 
