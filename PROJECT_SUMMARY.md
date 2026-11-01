@@ -256,7 +256,7 @@ docker-pilot/
 
 5. **Push to GitHub**
    ```bash
-   git remote add origin https://github.com/yourusername/docker-pilot.git
+   git remote add origin https://github.com/the-dave-ops/docker-pilot.git
    git branch -M main
    git push -u origin main
    ```

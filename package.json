@@ -6,12 +6,12 @@
   "license": "SEE LICENSE IN LICENSE",
   "repository": {
     "type": "git",
-    "url": "https://github.com/yourusername/docker-pilot.git"
+    "url": "https://github.com/the-dave-ops/docker-pilot.git"
   },
   "bugs": {
-    "url": "https://github.com/yourusername/docker-pilot/issues"
+    "url": "https://github.com/the-dave-ops/docker-pilot/issues"
   },
-  "homepage": "https://github.com/yourusername/docker-pilot#readme",
+  "homepage": "https://github.com/the-dave-ops/docker-pilot#readme",
   "keywords": [
     "docker",
     "docker-compose",

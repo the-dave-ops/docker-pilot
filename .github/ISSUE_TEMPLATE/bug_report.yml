@@ -1,0 +1,61 @@
+name: Bug Report
+description: Create a report to help us improve Docker Pilot
+labels: ["bug", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report an issue!
+        If this is a security vulnerability, please refer to our [Security Policy](../../SECURITY.md) instead of opening a public issue.
+
+  - type: textarea
+    id: description
+    attributes:
+      label: Bug Description
+      description: A clear and concise description of what the bug is.
+      placeholder: Tell us what went wrong...
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to Reproduce
+      description: What steps did you take before encountering the issue?
+      placeholder: |
+        1. Add a VM with '...'
+        2. Navigate to '...'
+        3. Run '...'
+        4. See error '...'
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected Behavior
+      description: What did you expect to happen?
+    validations:
+      required: true
+
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Details about your environment.
+      placeholder: |
+        - Version / Commit:
+        - Node.js version:
+        - Docker / Docker Compose version:
+        - Deployment: Docker Compose / Local dev
+        - Number of VMs managed:
+        - OS / Browser:
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant Logs
+      description: Please paste any backend or browser console logs here (redact any credentials or SSH keys).
+      render: shell

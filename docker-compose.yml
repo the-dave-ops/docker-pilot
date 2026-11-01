@@ -27,14 +27,14 @@ services:
       - PORT=5001
       - NODE_ENV=development  # Set to development to enable SSL bypass
       - NODE_TLS_REJECT_UNAUTHORIZED=0  # Temporarily disable SSL verification
-      - JWT_SECRET=change_this_to_a_secure_secret
+      - JWT_SECRET=${JWT_SECRET:-change_this_to_a_secure_secret}
       - DB_HOST=postgres
       - DB_PORT=5432
       - DB_NAME=docker_manager
       - DB_USER=postgres
-      - DB_PASSWORD=postgres
-      - ADMIN_EMAIL=admin@example.com
-      - ADMIN_PASSWORD=adminpassword
+      - DB_PASSWORD=${DB_PASSWORD:-postgres}
+      - ADMIN_EMAIL=${ADMIN_EMAIL:-admin@example.com}
+      - ADMIN_PASSWORD=${ADMIN_PASSWORD:-adminpassword}
       - ADMIN_FULLNAME=Admin User
       # SSL/TLS related environment variables
       - NODE_EXTRA_CA_CERTS=/etc/ssl/certs/ca-certificates.crt
@@ -53,7 +53,7 @@ services:
     #   - "5433:5432"
     environment:
       - POSTGRES_USER=postgres
-      - POSTGRES_PASSWORD=postgres
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-postgres}
       - POSTGRES_DB=docker_manager
     volumes:
       - postgres-data:/var/lib/postgresql/data

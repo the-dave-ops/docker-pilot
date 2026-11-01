@@ -15,7 +15,7 @@ Thank you for your interest in contributing to Docker Pilot! This document provi
 
 1. Fork and clone the repository:
    ```bash
-   git clone https://github.com/yourusername/docker-pilot.git
+   git clone https://github.com/the-dave-ops/docker-pilot.git
    cd docker-pilot
    ```
 
@@ -203,8 +203,8 @@ When contributing, please update documentation:
 ## ❓ Questions?
 
 If you have questions:
-- Open a [Discussion](https://github.com/yourusername/docker-pilot/discussions)
-- Check existing [Issues](https://github.com/yourusername/docker-pilot/issues)
+- Open a [Discussion](https://github.com/the-dave-ops/docker-pilot/discussions)
+- Check existing [Issues](https://github.com/the-dave-ops/docker-pilot/issues)
 - Read the [README](README.md)
 
 ## 🎉 Recognition

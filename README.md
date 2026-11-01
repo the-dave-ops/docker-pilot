@@ -1,8 +1,10 @@
 # Docker Pilot
 
+[![CI](https://github.com/the-dave-ops/docker-pilot/actions/workflows/ci.yml/badge.svg)](https://github.com/the-dave-ops/docker-pilot/actions/workflows/ci.yml)
 [![License: Non-Commercial](https://img.shields.io/badge/License-Non--Commercial-blue.svg)](LICENSE)
 [![Node Version](https://img.shields.io/badge/node-%3E%3D18.0.0-brightgreen)](https://nodejs.org/)
-[![Development Status](https://img.shields.io/badge/status-alpha-orange)](https://github.com/yourusername/docker-pilot)
+[![Development Status](https://img.shields.io/badge/status-alpha-orange)](https://github.com/the-dave-ops/docker-pilot)
+[![Security Policy](https://img.shields.io/badge/security-policy-blueviolet)](./SECURITY.md)
 
 > ⚠️ **Development Status**: This project is currently in **alpha/development** stage. Some features may not work as expected and breaking changes may occur. Use in production at your own risk.
 
@@ -151,7 +153,7 @@ As this project is in active development, please be aware of the following:
 - SSH connection handling needs improvement
 - Error handling and validation need enhancement
 
-Please check the [Issues](https://github.com/yourusername/docker-pilot/issues) page for a complete list of known bugs and planned improvements.
+Please check the [Issues](https://github.com/the-dave-ops/docker-pilot/issues) page for a complete list of known bugs and planned improvements.
 
 ## 🛣️ Roadmap
 
@@ -205,7 +207,7 @@ Contributions are welcome! This project is in early development and needs help i
 - Use strong passwords for database and user accounts
 - Enable HTTPS in production deployments
 
-If you discover a security vulnerability, please email the maintainers directly instead of opening a public issue.
+If you discover a security vulnerability, please follow the confidential reporting process in our [Security Policy](./SECURITY.md) instead of opening a public issue.
 
 ## 📝 License
 
@@ -231,8 +233,8 @@ See the [LICENSE](LICENSE) file for complete details.
 
 For questions, issues, or suggestions:
 
-- Open an [Issue](https://github.com/yourusername/docker-pilot/issues)
-- Start a [Discussion](https://github.com/yourusername/docker-pilot/discussions)
+- Open an [Issue](https://github.com/the-dave-ops/docker-pilot/issues)
+- Start a [Discussion](https://github.com/the-dave-ops/docker-pilot/discussions)
 
 ## ⭐ Acknowledgments
 
